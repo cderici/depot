@@ -1,7 +1,7 @@
 // Depot's web page: shows the view of the current address.
 
 import { ApiError } from "./apierror";
-import { api, confirmBox, mayLeave, newView, render, session, sessionEnded, setGuard, setRenderer } from "./app";
+import { api, confirmBox, go, mayLeave, newView, render, session, sessionEnded, setGuard, setRenderer } from "./app";
 import { byId } from "./dom";
 import { formView } from "./formview";
 import { homeView } from "./home";
@@ -23,6 +23,8 @@ function show(): void {
   byId("menu-wrap").hidden = !signedIn;
   byId("add-link").hidden = !browsing;
   byId("fab").hidden = !browsing;
+  // Only the home page's grid uses the wide page.
+  document.body.classList.toggle("wide", session.signedIn && route.view === "home");
   closeMenu();
   if (route.view === "enroll") return enrollView(main, alive);
   if (!session.signedIn) return signInView(main, alive);
@@ -130,8 +132,28 @@ async function start(): Promise<void> {
   render();
 }
 
+/**
+ * The search button on phones: on the home page it focuses the search box
+ * and selects its text, so typing starts a new search; on an item page it
+ * goes home first.
+ */
+function setupSearchButton(): void {
+  const focusSearch = () => {
+    const input = document.getElementById("search") as HTMLInputElement | null;
+    if (input === null) return;
+    window.scrollTo(0, 0);
+    input.focus();
+    input.select();
+  };
+  byId("fab").addEventListener("click", () => {
+    if (parseRoute(location.pathname).view === "home") focusSearch();
+    else void go("/").then(focusSearch);
+  });
+}
+
 setRenderer(show);
 api.onUnauthorized = sessionEnded;
 setupMenu();
+setupSearchButton();
 setupViewer();
 void start();

@@ -1,11 +1,11 @@
 // The home list's requests: a keystroke sends one 180 ms after the last
-// keystroke; a filter change, a cleared box and "Show more" send one at
-// once. A new request cancels the one before it, and a reply counts only
-// while it belongs to the current input.
+// keystroke; a filter change, a cleared box and a later page of a browse
+// list send one at once. A new request cancels the one before it, and a
+// reply counts only while it belongs to the current input.
 
 export const debounceMs = 180;
 
-/** One list request: the query (search text and filters) and the cursor of "Show more". */
+/** One list request: the query (search text and filters) and the cursor of a later page. */
 export interface ListRequest {
   query: string;
   after: string | null;

@@ -154,7 +154,7 @@ test("a failed current request reports its error", async () => {
   assert.deepEqual(errors, ["!!!:Error: no words"]);
 });
 
-test("Show more asks for the next page of the current query", async () => {
+test("a later page is asked for with the current query", async () => {
   const { requests, shown, s } = setup();
   s.now("lamp");
   requests[0]!.answer("p1");
@@ -166,7 +166,7 @@ test("Show more asks for the next page of the current query", async () => {
   assert.deepEqual(shown, ["lamp=p1", "lamp@42:7=p2"]);
 });
 
-test("a Show more reply that arrives after a keystroke is dropped", async () => {
+test("a later page's reply that arrives after a keystroke is dropped", async () => {
   const { clock, requests, shown, s } = setup();
   s.now("");
   requests[0]!.answer("p1");

@@ -1,14 +1,16 @@
-// The home page: the search box, the filter chips and the list of items.
+// The home page: the search box, the filter chips and the grid of items,
+// one section per location.
 
 import type { AllValues, Entry, ListReply } from "./api";
 import { api, replaceAddress, title } from "./app";
 import { answered } from "./dialog";
-import { boxIcon, byId, closeIcon, h, searchIcon } from "./dom";
+import { byId, closeIcon, h, searchIcon } from "./dom";
+import { Pages, groupByLocation, searching, tileText } from "./grid";
 import { type Filter, filters, homeAddress, homeQuery, isFiltered, listPath, readHome } from "./homestate";
 import type { ValueCount } from "./keys";
-import { bestHundred, listMessage, noItems, nothingFound } from "./messages";
+import { bestHundred, listMessage, noItems, nothingFound, pageFailedMessage } from "./messages";
+import { orbitLights, pauseOffScreen } from "./orbit";
 import { Searcher } from "./search";
-import { itemTitle } from "./text";
 
 const label: Record<Filter, string> = { owner: "Owner", category: "Category", location: "Location", tag: "Tag" };
 const plural: Record<Filter, keyof AllValues> = { owner: "owners", category: "categories", location: "locations", tag: "tags" };
@@ -23,29 +25,41 @@ export function homeView(main: HTMLElement, alive: () => boolean): void {
   input.value = state.q;
   const chips = h("div", { class: "filters" });
   const status = h("p", { class: "status", role: "status" });
-  const cards = h("div", { class: "cards" });
-  const more = h("button", { type: "button", class: "more", hidden: true }, "Show more");
-  let next: string | null = null;
+  const retry = h("button", { type: "button", class: "retry", hidden: true }, "Retry");
+  const sections = h("div", { class: "sections" });
+  const pages = new Pages();
+  let cursor: string | null = null; // the next page of a browse list that is still loading
 
-  const show = (req: { after: string | null }, reply: ListReply) => {
+  // The grid is drawn after the first page and after the last one, not
+  // after each page between, so drawing all of a browse list stays linear.
+  const draw = (search: boolean) => sections.replaceChildren(...grid(pages.entries, search));
+  const inSearch = (query: string) => searching(new URLSearchParams(query).get("q") ?? "");
+
+  const show = (req: { query: string; after: string | null }, reply: ListReply) => {
     if (!alive()) return;
-    const nodes = reply.items.map(card);
-    if (req.after === null) cards.replaceChildren(...nodes);
-    else cards.append(...nodes);
+    cursor = pages.add(req.after, reply);
+    if (req.after === null || cursor === null) draw(inSearch(req.query));
     let text = "";
-    if (req.after === null && reply.items.length === 0) text = isFiltered(state) ? nothingFound : noItems;
+    if (pages.entries.length === 0) text = isFiltered(state) ? nothingFound : noItems;
     else if (reply.more) text = bestHundred;
     status.textContent = text;
-    next = reply.next;
-    more.hidden = next === null;
+    retry.hidden = true;
+    if (cursor !== null) searcher.more(cursor);
   };
-  const fail = (req: { after: string | null }, err: unknown) => {
+  const fail = (req: { query: string; after: string | null }, err: unknown) => {
     if (!alive()) return;
     if (req.after === null) {
-      cards.replaceChildren();
-      more.hidden = true;
+      pages.clear();
+      cursor = null;
+      retry.hidden = true;
+      sections.replaceChildren();
+      status.textContent = listMessage(err);
+      return;
     }
-    status.textContent = listMessage(err);
+    // A later page failed: show what arrived, and offer to load the rest.
+    draw(inSearch(req.query));
+    status.textContent = pageFailedMessage(err);
+    retry.hidden = false;
   };
   const searcher = new Searcher<ListReply>(
     {
@@ -56,8 +70,17 @@ export function homeView(main: HTMLElement, alive: () => boolean): void {
     show,
     fail,
   );
+  retry.addEventListener("click", () => {
+    if (cursor === null) return;
+    retry.hidden = true;
+    status.textContent = "";
+    searcher.more(cursor);
+  });
 
   const changed = (now: boolean) => {
+    // A new list starts: the old list's next page no longer applies.
+    cursor = null;
+    retry.hidden = true;
     replaceAddress(homeAddress(state));
     if (now) searcher.now(homeQuery(state));
     else searcher.input(homeQuery(state));
@@ -78,12 +101,8 @@ export function homeView(main: HTMLElement, alive: () => boolean): void {
         input.blur();
       },
     },
-    h("div", { class: "search" }, searchIcon(), input),
+    h("div", { class: "search" }, ...orbitLights(), searchIcon(), input),
   );
-  more.addEventListener("click", () => {
-    if (next !== null) searcher.more(next);
-  });
-
   const setFilter = (f: Filter, v: string) => {
     state[f] = v;
     renderChips();
@@ -117,27 +136,49 @@ export function homeView(main: HTMLElement, alive: () => boolean): void {
   };
   renderChips();
 
-  main.replaceChildren(form, chips, status, cards, more);
+  main.replaceChildren(form, chips, status, retry, sections);
+  pauseOffScreen(form.querySelector<HTMLElement>(".search")!, alive);
   searcher.now(homeQuery(state));
 }
 
-function card(e: Entry): HTMLElement {
-  const thumb =
-    e.cover_photo !== null
-      ? h("img", { class: "thumb", src: `/media/${e.cover_photo}.thumb.jpg`, alt: "", loading: "lazy", width: 72, height: 72 })
-      : h("span", { class: "thumb empty" }, boxIcon());
-  const meta = [e.category, e.location].filter((x): x is string => x !== null && x !== "").join(" · ");
+/** The sections of the grid: a heading with the location, then its tiles. */
+function grid(entries: Entry[], inSearch: boolean): HTMLElement[] {
+  return groupByLocation(entries).map((s) => {
+    const section = h(
+      "section",
+      { class: "section" },
+      h("h2", {}, s.location ?? "No location"),
+      h("div", { class: "tiles" }, ...s.entries.map((e) => tile(e, inSearch))),
+    );
+    // The stylesheet sizes a section by its number of tiles (--n). CSSOM
+    // works under the CSP "style-src 'self'"; a style attribute wouldn't.
+    section.style.setProperty("--n", String(s.entries.length));
+    return section;
+  });
+}
+
+/**
+ * A box is drawn like the real storage boxes: a yellow lid with the
+ * number written on it in blue marker, the category on the box below. An
+ * item without a number is a plain tile.
+ */
+function tile(e: Entry, inSearch: boolean): HTMLElement {
+  const t = tileText(e, inSearch);
+  const link = { href: `/items/${e.id}`, "data-link": true };
+  if (t.number === null) {
+    return h(
+      "a",
+      { class: "tile thing", ...link },
+      h("p", { class: "thing-text" }, t.text ?? "No number"),
+      t.category !== null && h("span", { class: "thing-category" }, t.category),
+    );
+  }
   return h(
     "a",
-    { class: "card", href: `/items/${e.id}`, "data-link": true },
-    thumb,
-    h(
-      "div",
-      {},
-      h("div", { class: "card-head" }, h("span", { class: e.number === null ? "number none" : "number" }, itemTitle(e.number)), meta !== "" && h("span", { class: "meta" }, meta)),
-      e.owners.length > 0 && h("div", { class: "meta" }, e.owners.join(", ")),
-      e.excerpt !== "" && h("p", { class: "excerpt" }, e.excerpt),
-    ),
+    { class: "tile box", ...link },
+    h("span", { class: "box-lid" }, h("span", { class: "box-number" }, t.number)),
+    t.category !== null && h("span", { class: "box-category" }, t.category),
+    t.text !== null && h("p", { class: "box-text" }, t.text),
   );
 }
 

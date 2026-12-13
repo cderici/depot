@@ -88,5 +88,10 @@ export function listMessage(err: unknown): string {
   return common(err);
 }
 
+/** The status when a later page of the browse list fails, so the grid lacks items. */
+export function pageFailedMessage(err: unknown): string {
+  return `Not all items loaded. ${listMessage(err)}`;
+}
+
 /** Shown when photos arrive while a save request runs; the photo buttons are disabled then. */
 export const waitForSave = "Wait until the item is saved, then add the photos.";

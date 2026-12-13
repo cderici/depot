@@ -74,7 +74,7 @@ test("enroll, add with a photo, find, sign in to an address, edit, merge, delete
   await page.getByLabel("Device name").fill("e2e phone");
   await page.getByRole("button", { name: "Create passkey" }).click();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.locator(".card")).toHaveCount(2);
+  await expect(page.locator(".tile")).toHaveCount(2);
 
   // Add an item with a photo. The form suggests the next free number.
   await page.goto("/items/new");
@@ -91,8 +91,8 @@ test("enroll, add with a photo, find, sign in to an address, edit, merge, delete
 
   // Search without the Turkish letters finds it, and only it.
   await search(page, "cocuk");
-  await expect(page.locator(".card")).toHaveCount(1);
-  await expect(page.locator(".card")).toContainText("Çocuk kitapları");
+  await expect(page.locator(".tile")).toHaveCount(1);
+  await expect(page.locator(".tile")).toContainText("Çocuk kitapları");
 
   // Open its address while signed out, and land on it after signing in.
   await page.locator("#menu-button").click();
@@ -137,9 +137,9 @@ test("enroll, add with a photo, find, sign in to an address, edit, merge, delete
   await expect(page).toHaveURL(/\/$/);
   await search(page, "cocuk");
   await expect(page.locator("main")).toContainText("Nothing found.");
-  await expect(page.locator(".card")).toHaveCount(0);
+  await expect(page.locator(".tile")).toHaveCount(0);
   await search(page, "");
-  await expect(page.locator(".card")).toHaveCount(2);
+  await expect(page.locator(".tile")).toHaveCount(2);
 
   expect(failures).toEqual([]);
   expect(allowed.me, "the signed-out GET /api/me answers 401").toBeGreaterThan(0);

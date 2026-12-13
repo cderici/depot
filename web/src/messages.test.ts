@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ApiError } from "./apierror";
-import { busy, deletedMeanwhile, formMessage, listMessage, passkeyFailed, signInMessage, somethingWrong, unreachable } from "./messages";
+import { busy, deletedMeanwhile, formMessage, listMessage, pageFailedMessage, passkeyFailed, signInMessage, somethingWrong, unreachable } from "./messages";
 
 const api = (status: number, code: string, field?: string, reason?: string, id?: number) =>
   new ApiError(status, code, field && reason ? `${field} ${reason}` : code, field, reason, id);
@@ -41,6 +41,11 @@ test("a refused search says why", () => {
   assert.equal(listMessage(api(400, "invalid", "owner", "is too long")), somethingWrong);
   assert.equal(listMessage(api(500, "internal")), somethingWrong);
   assert.equal(listMessage(new TypeError("Failed to fetch")), unreachable);
+});
+
+test("a later page that fails says the list is incomplete", () => {
+  assert.equal(pageFailedMessage(new TypeError("Failed to fetch")), `Not all items loaded. ${unreachable}`);
+  assert.equal(pageFailedMessage(api(503, "busy")), `Not all items loaded. ${busy}`);
 });
 
 test("a passkey step the browser refuses blames the browser, not the connection", () => {

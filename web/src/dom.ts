@@ -29,7 +29,7 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<s
   return el;
 }
 
-const svgNS = "http://www.w3.org/2000/svg";
+export const svgNS = "http://www.w3.org/2000/svg";
 
 /** A 24 × 24 line icon drawn with the given paths in the current colour. */
 export function icon(...paths: string[]): SVGSVGElement {
@@ -50,7 +50,6 @@ export function icon(...paths: string[]): SVGSVGElement {
 }
 
 export const searchIcon = () => icon("M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13Z", "m20 20-4.8-4.8");
-export const boxIcon = () => icon("M4 8.5 12 4.5l8 4v8L12 20.5l-8-4Z", "M4 8.5 12 12.5l8-4M12 12.5v8");
 export const closeIcon = () => icon("M6 6l12 12M18 6 6 18");
 
 /** Replaces an element's children, leaving out null, undefined and false. */

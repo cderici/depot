@@ -77,11 +77,6 @@
   }
 }
 
-@property --angle {
-  syntax: "<angle>";
-  initial-value: 0deg;
-  inherits: false;
-}
 
 *, *::before, *::after { box-sizing: border-box; }
 
@@ -111,14 +106,17 @@ a { color: var(--glow); }
 .message { color: var(--accent); font-weight: 500; }
 .message:empty { display: none; }
 
-main { max-width: 46rem; margin: 0 auto; padding: 8px 16px 112px; }
+/* The page width; the home page's grid widens it (body.wide). */
+body { --page: 46rem; }
+body.wide { --page: 80rem; }
+main { max-width: var(--page); margin: 0 auto; padding: 8px 16px 112px; }
 
 /* ---- Header ------------------------------------------------------------ */
 
 header {
   position: sticky; top: 0; z-index: 10;
   display: flex; align-items: center; gap: 12px;
-  max-width: 46rem; margin: 0 auto; padding: 10px 16px;
+  max-width: var(--page); margin: 0 auto; padding: 10px 16px;
   background: var(--bg);
 }
 .brand {
@@ -189,14 +187,36 @@ input[type="checkbox"] { width: 22px; min-height: 22px; height: 22px; margin: 0;
   background: var(--surface);
   border-radius: var(--r);
 }
-/* The frame light: a ring behind the box that shows as its 1 px frame. */
+/* The frame: a ring behind the box that shows as its 1 px frame. A faint
+   orange hairline lies along the inside of its top edge, as on the
+   household's homepage. */
 .search::before {
   content: ""; position: absolute; inset: -1px; z-index: -1;
   border-radius: calc(var(--r) + 1px);
-  background: conic-gradient(from var(--angle), var(--border) 0deg, var(--border) 250deg, var(--glow) 300deg, var(--accent) 330deg, var(--border) 360deg);
-  animation: orbit 9s linear infinite;
+  background: var(--border);
 }
-@keyframes orbit { to { --angle: 360deg; } }
+.search::after {
+  content: ""; position: absolute; left: 24px; right: 24px; top: 0; height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--accent) 55%, transparent), transparent);
+}
+/* The lights on the frame (see orbit.ts): each SVG's box runs along the
+   middle of the ring, so a 1 px stroke covers the ring. The bloom is a
+   wider, blurred copy that glows faintly around the box. The second light
+   is half a round ahead, also when the lights stand still. */
+.search .orbit {
+  position: absolute; left: -.5px; top: -.5px; z-index: -1;
+  width: calc(100% + 1px); height: calc(100% + 1px);
+  overflow: visible; pointer-events: none;
+  fill: none; stroke: var(--glow); stroke-width: 1px;
+}
+.search .orbit rect { rx: calc(var(--r) + .5px); }
+.search .orbit.bloom { stroke-width: 6px; filter: blur(8px); opacity: .36; }
+.orbit-near { animation: orbit 16s linear infinite; }
+.orbit-far { stroke-dashoffset: -50; animation: orbit-far 16s linear infinite; }
+.search.idle .orbit g { animation-play-state: paused; }
+@keyframes orbit { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -100; } }
+@keyframes orbit-far { from { stroke-dashoffset: -50; } to { stroke-dashoffset: -150; } }
 .search:focus-within { outline: 2px solid var(--glow); outline-offset: 2px; }
 .search svg { width: 20px; height: 20px; flex: none; color: var(--muted); }
 .search input { border: 0; background: transparent; padding-left: 0; font-size: 1.05rem; }
@@ -208,10 +228,13 @@ input[type="checkbox"] { width: 22px; min-height: 22px; height: 22px; margin: 0;
   font: 500 .9rem/1 var(--f-body);
   border-radius: 999px;
 }
-.chip.active { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
-.chip.active:hover { background: var(--accent-hover); }
-.chip-group { display: inline-flex; gap: 4px; }
-.chip.clear { width: 44px; padding: 0; }
+/* A chosen filter is one orange pill: its value (a tap picks another)
+   and an X at its end (a tap removes the filter). */
+.chip-group { display: inline-flex; background: var(--accent); border-radius: 999px; }
+.chip-group .chip { color: var(--on-accent); background: transparent; border-color: transparent; }
+.chip-group .chip:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+.chip.active { padding-right: 6px; }
+.chip.clear { width: 44px; padding: 0 4px 0 0; }
 .chip.clear svg { width: 18px; height: 18px; }
 
 .status { margin: 4px 0 12px; color: var(--muted); }
@@ -219,31 +242,72 @@ input[type="checkbox"] { width: 22px; min-height: 22px; height: 22px; margin: 0;
 .notice { margin-bottom: 12px; padding: 10px 14px; background: var(--surface-2); border-radius: var(--r-sm); }
 .notice:empty, .notice[hidden] { display: none; }
 
-/* ---- Cards ----------------------------------------------------------- */
+/* ---- Grid ------------------------------------------------------------ */
 
-.cards { display: grid; gap: 10px; }
-.card {
-  display: grid; grid-template-columns: 72px 1fr; gap: 12px; align-items: start;
-  padding: 10px; min-height: 92px;
-  color: var(--text); text-decoration: none;
+/* One section per location, each with a grid of tiles. On a wide screen
+   the sections sit side by side and wrap; a section is as wide as its
+   tiles (--n, set by the page), at most --max-cols tiles. On a phone the
+   sections stack, --phone-cols tiles per row. */
+.sections {
+  --tile: 150px; --tile-height: 76px; --tile-gap: 8px; --max-cols: 8; --phone-cols: 3; --phone-tile-height: 58px; --section-pad: 12px;
+  display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start;
+}
+.section {
+  width: min(100%, calc(min(var(--n), var(--max-cols)) * (var(--tile) + var(--tile-gap)) - var(--tile-gap) + 2 * var(--section-pad) + 2px));
+  padding: var(--section-pad);
   background: var(--surface);
   border: 1px solid var(--line); border-radius: var(--r);
+}
+.section h2 { margin: 0 0 12px; overflow-wrap: anywhere; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--tile), 1fr)); gap: var(--tile-gap); }
+@media (max-width: 719px) {
+  .sections { --tile-height: var(--phone-tile-height); }
+  .section { width: 100%; }
+  .tiles { grid-template-columns: repeat(var(--phone-cols), minmax(0, 1fr)); }
+}
+
+/* A tile's shape; .box and .thing give the colours. */
+/* A tile is about twice as wide as tall (--tile-height), like the boxes
+   seen from the front; longer text makes it taller, and the tiles of a
+   row stretch to the tallest. */
+.tile {
+  display: flex; flex-direction: column; gap: 4px;
+  min-height: var(--tile-height); padding: 10px;
+  text-decoration: none; overflow-wrap: anywhere;
+  border-radius: var(--r-sm);
   transition: border-color var(--t-fast) var(--ease), translate var(--t-fast) var(--ease);
 }
-.card:hover { border-color: var(--border); }
-.card:active { translate: 0 1px; }
-.thumb {
-  width: 72px; height: 72px; border-radius: var(--r-sm); object-fit: cover;
-  background: var(--surface-2);
+.tile:active { translate: 0 1px; }
+
+/* A box looks like the real storage boxes: black, with a mustard yellow
+   lid, in both themes, and the number written on the lid in blue marker. Its
+   colours exist only inside .box. */
+.box {
+  --box: #1d2026; --box-text: #f3f4f6; --box-muted: #b4bac4; --box-edge: #454b55;
+  --lid: #d9ae35; --lid-edge: #a8841c; --marker: #1e3a8a;
+  --lid-height: 20px; --number-right: 12%;
+  padding-top: 0;
+  color: var(--box-text); background: var(--box);
+  border: 1px solid var(--box-edge);
 }
-.thumb.empty { display: grid; place-items: center; color: var(--muted); }
-.thumb.empty svg { width: 30px; height: 30px; }
-.card-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-.number { font: 600 1rem/1.2 var(--f-mono); }
-.number.none { color: var(--muted); font-weight: 500; }
-.meta { color: var(--muted); font-size: .9rem; }
-.excerpt { margin-top: 4px; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.more { width: 100%; margin-top: 12px; }
+.box:hover { border-color: var(--box-muted); }
+.box-lid {
+  display: flex; align-items: center; justify-content: flex-end;
+  height: var(--lid-height); margin: -1px -14px 4px; padding-right: var(--number-right);
+  color: var(--marker); background: var(--lid);
+  border-bottom: 3px solid var(--lid-edge); border-radius: 5px;
+}
+.box-number { font: 800 .95rem/1 var(--f-mono); }
+.box-category, .box-text { color: var(--box-muted); font-size: .85rem; }
+.box-text { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* An item without a number: a plain tile in the page's colours. */
+.thing { color: var(--text); background: var(--surface-2); border: 1px solid var(--line); }
+.thing:hover { border-color: var(--border); }
+.thing-text { font-weight: 600; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.thing-category { color: var(--muted); font-size: .85rem; }
+
+.retry { margin-bottom: 12px; }
 
 /* ---- Item page ------------------------------------------------------- */
 
@@ -331,13 +395,13 @@ dialog h2 { margin-bottom: 12px; }
 .viewer-bar { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 12px; background: var(--surface); }
 #viewer-count { font-family: var(--f-mono); min-width: 4rem; text-align: center; }
 
-/* ---- Add button on phones -------------------------------------------- */
+/* ---- Search button on phones, under the right thumb ------------------ */
 
 .fab {
   position: fixed; right: 20px; bottom: 24px; z-index: 10;
-  display: grid; place-items: center; width: 60px; height: 60px;
+  display: grid; place-items: center; width: 60px; height: 60px; padding: 0;
   color: var(--on-accent); background: var(--accent);
-  border-radius: 50%;
+  border: 0; border-radius: 50%;
   box-shadow: 0 8px 24px rgb(0 0 0 / .35);
   transition: background-color var(--t-fast) var(--ease), translate var(--t-fast) var(--ease);
 }
@@ -345,7 +409,6 @@ dialog h2 { margin-bottom: 12px; }
 .fab:active { translate: 0 2px; }
 .fab svg { width: 28px; height: 28px; }
 @media (min-width: 720px) { .fab { display: none !important; } }
-@media (max-width: 719px) { .wide-only { display: none !important; } }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

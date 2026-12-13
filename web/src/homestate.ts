@@ -45,10 +45,20 @@ export function homeAddress(s: HomeState): string {
   return q === "" ? "/" : `/?${q}`;
 }
 
-/** The list request for a query string and a cursor. */
+/** The size of a later browse page; the server's largest. */
+export const laterPageSize = 100;
+
+/**
+ * The list request for a query string and a cursor. A request with a
+ * cursor is always browsing (the server refuses one for a search), so it
+ * asks for the largest page; the first page keeps the default size.
+ */
 export function listPath(query: string, after: string | null): string {
   const p = new URLSearchParams(query);
-  if (after !== null) p.set("after", after);
+  if (after !== null) {
+    p.set("after", after);
+    p.set("limit", String(laterPageSize));
+  }
   const q = p.toString();
   return q === "" ? "/api/items" : `/api/items?${q}`;
 }

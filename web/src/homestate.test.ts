@@ -28,10 +28,14 @@ test("homeAddress and readHome round-trip", () => {
   assert.equal(homeAddress(emptyHome()), "/");
 });
 
-test("listPath adds the cursor", () => {
+test("listPath asks for the first page with the default size", () => {
   assert.equal(listPath("", null), "/api/items");
-  assert.equal(listPath("", "42"), "/api/items?after=42");
-  assert.equal(listPath("q=lamp", "a+b"), "/api/items?q=lamp&after=a%2Bb");
+  assert.equal(listPath("q=lamp&tag=x", null), "/api/items?q=lamp&tag=x");
+});
+
+test("listPath asks for a later page with the cursor and 100 items", () => {
+  assert.equal(listPath("", "42"), "/api/items?after=42&limit=100");
+  assert.equal(listPath("owner=Ada", "a+b"), "/api/items?owner=Ada&after=a%2Bb&limit=100");
 });
 
 test("isFiltered is false only without text and filters", () => {

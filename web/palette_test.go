@@ -24,6 +24,17 @@ var palettes = map[string]map[string]string{
 	},
 }
 
+// boxColours are DESIGN.md's box tile colours: the same in both themes,
+// like the real boxes, and defined only on the rule ".box".
+var boxColours = map[string]string{
+	"--box": "#1d2026", "--box-text": "#f3f4f6", "--box-muted": "#b4bac4", "--box-edge": "#454b55",
+	"--lid": "#d9ae35", "--lid-edge": "#a8841c", "--marker": "#1e3a8a",
+}
+
+// The box tile's two grounds and the text on each: the box text colours
+// on the box, and the number in marker blue on the lid (.box-lid).
+var boxText = map[string][]string{"--box": {"--box-text", "--box-muted"}, "--lid": {"--marker"}}
+
 var colourToken = regexp.MustCompile(`(--[a-z0-9-]+)\s*:\s*(#[0-9a-fA-F]{6})\s*;`)
 
 // rawBlocks returns the text of style.css's top-level :root block (the
@@ -122,6 +133,67 @@ func TestPaletteContrast(t *testing.T) {
 	}
 }
 
+// TestBoxColours checks that the rule ".box" holds DESIGN.md's box
+// colours, that its text colours reach 4.5:1 on the box colour, and that
+// no other rule uses them: outside .box, text in the box colours could
+// sit on a page background, which no check covers.
+func TestBoxColours(t *testing.T) {
+	css := regexp.MustCompile(`(?s)/\*.*?\*/`).ReplaceAllString(read(t, "style.css"), "")
+	got := map[string]string{}
+	for _, m := range rules.FindAllStringSubmatch(css, -1) {
+		sel, body := strings.TrimSpace(m[1]), m[2]
+		if sel == ".box" {
+			for _, x := range colourToken.FindAllStringSubmatch(body, -1) {
+				got[x[1]] = strings.ToLower(x[2])
+			}
+		}
+		if (strings.Contains(body, "var(--box") || strings.Contains(body, "var(--lid")) && !inBox(sel) {
+			t.Errorf("%s uses a box colour outside .box", sel)
+		}
+	}
+	if fmt.Sprint(got) != fmt.Sprint(boxColours) {
+		t.Errorf(".box colours in style.css:\n%v\nwant\n%v", got, boxColours)
+	}
+	for ground, texts := range boxText {
+		for _, text := range texts {
+			if r := contrast(boxColours[text], boxColours[ground]); r < 4.5 {
+				t.Errorf("%s on %s is %.2f:1", text, ground, r)
+			}
+		}
+	}
+}
+
+// boxGround reports whether a background is allowed behind text in a rule:
+// the box colour in the box's rules, the lid colour only on the lid.
+func boxGround(sel, value string) bool {
+	return value == "var(--box)" && inBox(sel) || value == "var(--lid)" && sel == ".box-lid"
+}
+
+// boxColour reports whether a text colour is allowed in a rule: the box
+// text colours in the box's rules except the lid, marker blue only on the
+// lid. With boxGround, each text colour sits on the ground it is checked on.
+func boxColour(sel, value string) bool {
+	return (value == "var(--box-text)" || value == "var(--box-muted)") && inBox(sel) && sel != ".box-lid" ||
+		value == "var(--marker)" && sel == ".box-lid"
+}
+
+// rules matches the rules of a stylesheet without comments: the selector,
+// then the declarations.
+var rules = regexp.MustCompile(`([^{}]+)\{([^{}]*)\}`)
+
+// inBox reports whether every selector of a selector list styles .box
+// itself or a part of a box tile (".box-number"), where the box colours
+// apply.
+func inBox(sels string) bool {
+	for _, sel := range strings.Split(sels, ",") {
+		sel = strings.TrimSpace(sel)
+		if sel != ".box" && !strings.HasPrefix(sel, ".box:") && !strings.HasPrefix(sel, ".box-") {
+			return false
+		}
+	}
+	return true
+}
+
 // textGrounds are the backgrounds that text may sit on.
 var textGrounds = map[string]bool{
 	"var(--bg)": true, "var(--surface)": true, "var(--surface-2)": true,
@@ -147,7 +219,7 @@ func TestTextBackgrounds(t *testing.T) {
 			if sel == "dialog" {
 				dialog = value
 			}
-			if !strings.Contains(sel, "::") && !textGrounds[value] {
+			if !strings.Contains(sel, "::") && !textGrounds[value] && !boxGround(sel, value) {
 				t.Errorf("%s { %s: %s } is not a palette background", sel, prop, value)
 			}
 		}
@@ -181,7 +253,7 @@ func TestTextColours(t *testing.T) {
 				continue
 			}
 			value = strings.TrimSpace(value)
-			if !checked[value] {
+			if !checked[value] && !boxColour(sel, value) {
 				t.Errorf("%s { color: %s } is not a checked text colour", sel, value)
 			}
 			if sel == "::placeholder" && strings.Contains(m[2], "opacity: 1") {
@@ -211,7 +283,7 @@ func TestFocusVisible(t *testing.T) {
 func TestNoStrayColours(t *testing.T) {
 	css := read(t, "style.css")
 	allowed := map[string]bool{}
-	for _, p := range palettes {
+	for _, p := range append([]map[string]string{boxColours}, palettes["dark"], palettes["light"]) {
 		for _, v := range p {
 			allowed[v] = true
 		}
