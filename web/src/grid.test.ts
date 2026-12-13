@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Entry, ListReply } from "./api";
-import { Pages, groupByLocation, searching, tileText } from "./grid";
+import { Pages, groupByLocation, newestFirst, searching, tileText } from "./grid";
 
 function entry(id: number, location: string | null, more: Partial<Entry> = {}): Entry {
   return {
@@ -26,22 +26,6 @@ function shape(entries: Entry[]): [string | null, number[]][] {
   return groupByLocation(entries).map((s) => [s.location, s.entries.map((e) => e.id)]);
 }
 
-test("with unknownFirst, the section without a location comes first, the others keep their order", () => {
-  const es = [entry(1, "Garage"), entry(2, null), entry(3, "Attic"), entry(4, ""), entry(5, "Garage")];
-  const ids = (unknownFirst: boolean) => groupByLocation(es, unknownFirst).map((s) => [s.location, s.entries.map((e) => e.id)]);
-  assert.deepEqual(ids(true), [
-    [null, [2, 4]],
-    ["Garage", [1, 5]],
-    ["Attic", [3]],
-  ]);
-  assert.deepEqual(ids(false), [
-    ["Garage", [1, 5]],
-    [null, [2, 4]],
-    ["Attic", [3]],
-  ]);
-  assert.deepEqual(groupByLocation([entry(1, "Attic")], true).map((s) => s.location), ["Attic"]);
-});
-
 test("no entries make no sections", () => {
   assert.deepEqual(groupByLocation([]), []);
 });
@@ -55,13 +39,42 @@ test("sections follow their first entry, and entries keep their order", () => {
   ]);
 });
 
-test("entries without a location form one section at the place of the first one", () => {
+test("entries without a location form one section, the last", () => {
   const list = [entry(1, "Attic"), entry(2, null), entry(3, "Garage"), entry(4, ""), entry(5, "Attic")];
   assert.deepEqual(shape(list), [
     ["Attic", [1, 5]],
-    [null, [2, 4]],
     ["Garage", [3]],
+    [null, [2, 4]],
   ]);
+  assert.deepEqual(shape([entry(1, null)]), [[null, [1]]]);
+});
+
+/** An entry changed at the given minute of one day. */
+const at = (id: number, location: string | null, minute: number) =>
+  entry(id, location, { updated_at: `2026-01-01T00:${String(minute).padStart(2, "0")}:00Z` });
+
+test("newestFirst puts the location whose first box came last on top, and no location last", () => {
+  // Attic got its first box at minute 3, Garage at 5, Patio at 9.
+  const list = [at(1, "Attic", 3), at(2, null, 1), at(3, "Garage", 5), at(4, "Attic", 30), at(5, "Patio", 9), at(6, null, 40)];
+  assert.deepEqual(
+    newestFirst(groupByLocation(list)).map((s) => [s.location, s.entries.map((e) => e.id)]),
+    [
+      ["Patio", [5]],
+      ["Garage", [3]],
+      ["Attic", [1, 4]],
+      [null, [2, 6]],
+    ],
+  );
+});
+
+test("newestFirst keeps the order of equal times, and compares times, not their text", () => {
+  const list = [at(1, "Attic", 2), at(2, "Garage", 2)];
+  assert.deepEqual(newestFirst(groupByLocation(list)).map((s) => s.location), ["Attic", "Garage"]);
+  // 0.5 s is later than 0.25 s, though the text sorts the other way.
+  const half = entry(3, "Patio", { updated_at: "2026-01-01T00:00:00.5Z" });
+  const quarter = entry(4, "Shed", { updated_at: "2026-01-01T00:00:00.25Z" });
+  assert.deepEqual(newestFirst(groupByLocation([quarter, half])).map((s) => s.location), ["Patio", "Shed"]);
+  assert.deepEqual(newestFirst([]), []);
 });
 
 test("two spellings of a location are two sections, as in the filter chips", () => {

@@ -5,7 +5,7 @@ import type { AllValues, Entry, ListReply } from "./api";
 import { api, replaceAddress, session, title } from "./app";
 import { answered } from "./dialog";
 import { byId, checkIcon, closeIcon, h, searchIcon } from "./dom";
-import { Pages, groupByLocation, searching, tileText } from "./grid";
+import { Pages, groupByLocation, newestFirst, searching, tileText } from "./grid";
 import { type Filter, chipText, filters, homeAddress, homeQuery, isFiltered, listPath, offered, readHome, toggleValue } from "./homestate";
 import { choices, type ValueCount } from "./keys";
 import { bestHundred, listMessage, movedElsewhere, noItems, nothingFound, pageFailedMessage, placeMessage } from "./messages";
@@ -148,6 +148,7 @@ export function homeView(main: HTMLElement, alive: () => boolean): void {
     if (!alive()) return;
     const where = await askPlace(e, choices(session.locations, inUse));
     if (where === undefined || !alive() || where === e.location) return;
+    const from = e.location;
     busy.add(e.id);
     draw(inSearch(homeQuery(state)));
     try {
@@ -168,7 +169,7 @@ export function homeView(main: HTMLElement, alive: () => boolean): void {
     } finally {
       busy.delete(e.id);
     }
-    if (alive()) draw(inSearch(homeQuery(state)));
+    if (alive()) keepInView(sections, from, () => draw(inSearch(homeQuery(state))));
   };
   sections.addEventListener("click", (ev) => {
     if (!placing) return;
@@ -206,14 +207,15 @@ const placingKey = "depot.placing";
 
 /**
  * The sections of the grid: a heading with the location, then its tiles.
- * A browse list puts the boxes without a location first; a search keeps
- * the section of the best match first.
+ * A browse list puts the newest location on top, a search the best
+ * match; the boxes without a location come last.
  */
 function grid(entries: Entry[], inSearch: boolean, busy: Set<number>): HTMLElement[] {
-  return groupByLocation(entries, !inSearch).map((s) => {
+  const sections = groupByLocation(entries);
+  return (inSearch ? sections : newestFirst(sections)).map((s) => {
     const section = h(
       "section",
-      { class: "section" },
+      { class: "section", "data-location": s.location ?? "" },
       h("h2", {}, s.location ?? "Unknown location"),
       h("div", { class: "tiles" }, ...s.entries.map((e) => tile(e, inSearch, busy.has(e.id)))),
     );
@@ -222,6 +224,20 @@ function grid(entries: Entry[], inSearch: boolean, busy: Set<number>): HTMLEleme
     section.style.setProperty("--n", String(s.entries.length));
     return section;
   });
+}
+
+/**
+ * Redraws the grid and scrolls so that the section of location (null:
+ * the boxes without one) stays where it was on the screen. A placed box
+ * can start a new section above it, which would push it down; while
+ * placing boxes, the next box is tapped in the section the last one left.
+ */
+function keepInView(sections: HTMLElement, location: string | null, redraw: () => void): void {
+  const find = () => [...sections.querySelectorAll<HTMLElement>("section")].find((s) => s.dataset.location === (location ?? ""));
+  const before = find()?.getBoundingClientRect().top;
+  redraw();
+  const after = find()?.getBoundingClientRect().top;
+  if (before !== undefined && after !== undefined) window.scrollBy(0, after - before);
 }
 
 /**

@@ -13,12 +13,10 @@ export interface Section {
 /**
  * Splits the list into sections by the exact stored location, as the
  * location filter matches it. A section stands at the place of its first
- * entry, and entries keep the list's order: a browse list (by number)
- * starts with the section of the lowest number, a search with the
- * section of the best match. With unknownFirst, the section without a
- * location comes first.
+ * entry, so a search starts with the section of the best match; the
+ * section without a location comes last. Entries keep the list's order.
  */
-export function groupByLocation(entries: Entry[], unknownFirst = false): Section[] {
+export function groupByLocation(entries: Entry[]): Section[] {
   const byLocation = new Map<string | null, Section>();
   for (const e of entries) {
     const location = e.location === null || e.location === "" ? null : e.location;
@@ -30,8 +28,19 @@ export function groupByLocation(entries: Entry[], unknownFirst = false): Section
     s.entries.push(e);
   }
   const sections = [...byLocation.values()];
-  if (!unknownFirst) return sections;
-  return [...sections.filter((s) => s.location === null), ...sections.filter((s) => s.location !== null)];
+  return [...sections.filter((s) => s.location !== null), ...sections.filter((s) => s.location === null)];
+}
+
+/**
+ * Orders the sections of a browse list newest first, by the earliest
+ * change among a section's entries: a location goes on top when its
+ * first box arrives, and keeps its place when more boxes follow. Equal
+ * times keep their order; the section without a location stays last.
+ */
+export function newestFirst(sections: Section[]): Section[] {
+  const since = new Map(sections.map((s) => [s, Math.min(...s.entries.map((e) => Date.parse(e.updated_at)))]));
+  const located = sections.filter((s) => s.location !== null).sort((a, b) => since.get(b)! - since.get(a)!);
+  return [...located, ...sections.filter((s) => s.location === null)];
 }
 
 /** Whether the search text makes the list a search; the server browses for whitespace. */
