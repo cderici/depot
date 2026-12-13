@@ -6,6 +6,7 @@ import { Pages, groupByLocation, searching, tileText } from "./grid";
 function entry(id: number, location: string | null, more: Partial<Entry> = {}): Entry {
   return {
     id,
+    version: 1,
     number: id,
     excerpt: "",
     category: null,
@@ -24,6 +25,22 @@ function entry(id: number, location: string | null, more: Partial<Entry> = {}): 
 function shape(entries: Entry[]): [string | null, number[]][] {
   return groupByLocation(entries).map((s) => [s.location, s.entries.map((e) => e.id)]);
 }
+
+test("with unknownFirst, the section without a location comes first, the others keep their order", () => {
+  const es = [entry(1, "Garage"), entry(2, null), entry(3, "Attic"), entry(4, ""), entry(5, "Garage")];
+  const ids = (unknownFirst: boolean) => groupByLocation(es, unknownFirst).map((s) => [s.location, s.entries.map((e) => e.id)]);
+  assert.deepEqual(ids(true), [
+    [null, [2, 4]],
+    ["Garage", [1, 5]],
+    ["Attic", [3]],
+  ]);
+  assert.deepEqual(ids(false), [
+    ["Garage", [1, 5]],
+    [null, [2, 4]],
+    ["Attic", [3]],
+  ]);
+  assert.deepEqual(groupByLocation([entry(1, "Attic")], true).map((s) => s.location), ["Attic"]);
+});
 
 test("no entries make no sections", () => {
   assert.deepEqual(groupByLocation([]), []);

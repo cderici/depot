@@ -42,7 +42,7 @@ func settings(t *testing.T) []string {
 		}
 	}
 	slices.Sort(names)
-	want := []string{"DEPOT_DATABASE_URL_FILE", "DEPOT_LISTEN", "DEPOT_MAX_PHOTO_BYTES", "DEPOT_PUBLIC_URL", "DEPOT_TITLE", "DEPOT_TRUSTED_PROXIES"}
+	want := []string{"DEPOT_DATABASE_URL_FILE", "DEPOT_LISTEN", "DEPOT_LOCATIONS", "DEPOT_MAX_PHOTO_BYTES", "DEPOT_PUBLIC_URL", "DEPOT_TITLE", "DEPOT_TRUSTED_PROXIES"}
 	if !slices.Equal(names, want) {
 		t.Fatalf("config.go reads %v; update this test and the deployment files for %v", names, want)
 	}

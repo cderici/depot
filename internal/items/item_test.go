@@ -51,6 +51,23 @@ func TestListCleansFilterValues(t *testing.T) {
 	}
 }
 
+func TestCleanValues(t *testing.T) {
+	got, err := CleanValues([]string{" In  the house ", "", "Attic", "In the house", "Cafe\u0301", "attic"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Two spellings stay two values, as everywhere else.
+	if want := []string{"In the house", "Attic", "Caf\u00e9", "attic"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("CleanValues = %q, want %q", got, want)
+	}
+	if got, err := CleanValues(nil); got != nil || err != nil {
+		t.Errorf("CleanValues(nil) = %q, %v", got, err)
+	}
+	if _, err := CleanValues([]string{"Attic", "a;b"}); err == nil || err.Error() != `contains a tab, a line break or ";"` {
+		t.Errorf("CleanValues with a semicolon: %v", err)
+	}
+}
+
 func TestListTakesMaxFilterValues(t *testing.T) {
 	st := &listStore{}
 	values := make([]string, MaxFilterValues)

@@ -50,6 +50,10 @@ func serveCmd(ctx context.Context, getenv func(string) string, stderr io.Writer)
 	if err != nil {
 		return err
 	}
+	locations, err := items.CleanValues(cfg.Locations)
+	if err != nil {
+		return fmt.Errorf("DEPOT_LOCATIONS: %w", err)
+	}
 	log := slog.New(slog.NewJSONHandler(stderr, nil))
 	st, err := openStore(ctx, cfg)
 	if err != nil {
@@ -63,6 +67,7 @@ func serveCmd(ctx context.Context, getenv func(string) string, stderr io.Writer)
 	h := server.New(server.Deps{
 		Origin:         cfg.Origin,
 		Title:          cfg.Title,
+		Locations:      locations,
 		TrustedProxies: cfg.TrustedProxies,
 		MaxPhotoBytes:  cfg.MaxPhotoBytes,
 		Assets:         web.Files,

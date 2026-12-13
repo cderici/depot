@@ -10,7 +10,11 @@ export const api = new Api((path, init) => fetch(path, init));
 /** The installation's title, which the server fills into the page. */
 export const title = document.querySelector<HTMLMetaElement>('meta[name="application-name"]')?.content || "Depot";
 
-export const session = { signedIn: false };
+/**
+ * Whether a user is signed in, and the places the location field offers
+ * first (DEPOT_LOCATIONS), from /api/me.
+ */
+export const session: { signedIn: boolean; locations: string[] } = { signedIn: false, locations: [] };
 
 let renderer: () => void = () => {};
 

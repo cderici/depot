@@ -2,14 +2,15 @@
 // one section per location.
 
 import type { AllValues, Entry, ListReply } from "./api";
-import { api, replaceAddress, title } from "./app";
+import { api, replaceAddress, session, title } from "./app";
 import { answered } from "./dialog";
 import { byId, checkIcon, closeIcon, h, searchIcon } from "./dom";
 import { Pages, groupByLocation, searching, tileText } from "./grid";
 import { type Filter, chipText, filters, homeAddress, homeQuery, isFiltered, listPath, offered, readHome, toggleValue } from "./homestate";
-import type { ValueCount } from "./keys";
-import { bestHundred, listMessage, noItems, nothingFound, pageFailedMessage } from "./messages";
+import { choices, type ValueCount } from "./keys";
+import { bestHundred, listMessage, movedElsewhere, noItems, nothingFound, pageFailedMessage, placeMessage } from "./messages";
 import { orbitLights, pauseOffScreen } from "./orbit";
+import { placeBox, placeChoices } from "./place";
 import { Searcher } from "./search";
 
 const label: Record<Filter, string> = { owner: "Owner", category: "Category", location: "Location", tag: "Tag" };
@@ -30,9 +31,16 @@ export function homeView(main: HTMLElement, alive: () => boolean): void {
   const pages = new Pages();
   let cursor: string | null = null; // the next page of a browse list that is still loading
 
+  // "Place boxes": while it is on (kept in this browser), a tap on a box
+  // asks where it is instead of opening it. busy holds the boxes whose
+  // placement is being saved.
+  let placing = localStorage.getItem(placingKey) === "1";
+  const busy = new Set<number>();
+  const placeHint = h("p", { class: "place-hint", hidden: !placing }, "Tap a box, then where it is.");
+
   // The grid is drawn after the first page and after the last one, not
   // after each page between, so drawing all of a browse list stays linear.
-  const draw = (search: boolean) => sections.replaceChildren(...grid(pages.entries, search));
+  const draw = (search: boolean) => sections.replaceChildren(...grid(pages.entries, search, busy));
   const inSearch = (query: string) => searching(new URLSearchParams(query).get("q") ?? "");
 
   const show = (req: { query: string; after: string | null }, reply: ListReply) => {
@@ -122,6 +130,55 @@ export function homeView(main: HTMLElement, alive: () => boolean): void {
       return state[f].includes(v);
     });
   };
+  const placeToggle = h("button", { type: "button", class: "chip place-toggle", "aria-pressed": String(placing) }, "Place boxes");
+  placeToggle.addEventListener("click", () => {
+    placing = !placing;
+    if (placing) localStorage.setItem(placingKey, "1");
+    else localStorage.removeItem(placingKey);
+    placeToggle.setAttribute("aria-pressed", String(placing));
+    placeHint.hidden = !placing;
+  });
+  const place = async (e: Entry) => {
+    let inUse: ValueCount[] = [];
+    try {
+      inUse = (await values).locations;
+    } catch {
+      // The configured places are enough to go on.
+    }
+    if (!alive()) return;
+    const where = await askPlace(e, choices(session.locations, inUse));
+    if (where === undefined || !alive() || where === e.location) return;
+    busy.add(e.id);
+    draw(inSearch(homeQuery(state)));
+    try {
+      const placed = await placeBox((id, patch, version) => api.update(id, patch, version), e, where);
+      const it = placed.item;
+      Object.assign(e, {
+        version: it.version,
+        location: it.location,
+        category: it.category,
+        owners: it.owners,
+        tags: it.tags,
+        updated_at: it.updated_at,
+        updated_by: it.updated_by,
+      });
+      status.textContent = placed.ours ? "" : movedElsewhere(e.number, it.location);
+    } catch (err) {
+      status.textContent = placeMessage(err, e.number);
+    } finally {
+      busy.delete(e.id);
+    }
+    if (alive()) draw(inSearch(homeQuery(state)));
+  };
+  sections.addEventListener("click", (ev) => {
+    if (!placing) return;
+    const a = (ev.target as Element).closest<HTMLElement>("a.tile");
+    if (!a) return;
+    ev.preventDefault(); // the router leaves a handled link alone
+    const e = pages.entries.find((x) => x.id === Number(a.dataset.id));
+    if (e && !busy.has(e.id)) void place(e);
+  });
+
   const renderChips = () => {
     chips.replaceChildren(
       ...filters.map((f) =>
@@ -134,23 +191,31 @@ export function homeView(main: HTMLElement, alive: () => boolean): void {
               h("button", { type: "button", class: "chip clear", "aria-label": `Clear ${label[f].toLowerCase()}`, onclick: () => setFilter(f, []) }, closeIcon()),
             ),
       ),
+      placeToggle,
     );
   };
   renderChips();
 
-  main.replaceChildren(form, chips, status, retry, sections);
+  main.replaceChildren(form, chips, placeHint, status, retry, sections);
   pauseOffScreen(form.querySelector<HTMLElement>(".search")!, alive);
   searcher.now(homeQuery(state));
 }
 
-/** The sections of the grid: a heading with the location, then its tiles. */
-function grid(entries: Entry[], inSearch: boolean): HTMLElement[] {
-  return groupByLocation(entries).map((s) => {
+/** The localStorage key that keeps "Place boxes" on. */
+const placingKey = "depot.placing";
+
+/**
+ * The sections of the grid: a heading with the location, then its tiles.
+ * A browse list puts the boxes without a location first; a search keeps
+ * the section of the best match first.
+ */
+function grid(entries: Entry[], inSearch: boolean, busy: Set<number>): HTMLElement[] {
+  return groupByLocation(entries, !inSearch).map((s) => {
     const section = h(
       "section",
       { class: "section" },
-      h("h2", {}, s.location ?? "No location"),
-      h("div", { class: "tiles" }, ...s.entries.map((e) => tile(e, inSearch))),
+      h("h2", {}, s.location ?? "Unknown location"),
+      h("div", { class: "tiles" }, ...s.entries.map((e) => tile(e, inSearch, busy.has(e.id)))),
     );
     // The stylesheet sizes a section by its number of tiles (--n). CSSOM
     // works under the CSP "style-src 'self'"; a style attribute wouldn't.
@@ -164,9 +229,9 @@ function grid(entries: Entry[], inSearch: boolean): HTMLElement[] {
  * number written on it in blue marker, the category on the box below. An
  * item without a number is a plain tile.
  */
-function tile(e: Entry, inSearch: boolean): HTMLElement {
+function tile(e: Entry, inSearch: boolean, busy: boolean): HTMLElement {
   const t = tileText(e, inSearch);
-  const link = { href: `/items/${e.id}`, "data-link": true };
+  const link = { href: `/items/${e.id}`, "data-link": true, "data-id": String(e.id), ...(busy ? { "aria-busy": "true" } : {}) };
   if (t.number === null) {
     return h(
       "a",
@@ -193,6 +258,7 @@ function pickValues(name: string, values: ValueCount[], chosen: string[], toggle
   const d = byId<HTMLDialogElement>("sheet");
   const close = byId("sheet-close");
   byId("sheet-title").textContent = name;
+  close.textContent = "Done";
   return answered<void>(
     d,
     (done) => {
@@ -215,6 +281,35 @@ function pickValues(name: string, values: ValueCount[], chosen: string[], toggle
             })),
       );
       const onClose = () => done();
+      close.addEventListener("click", onClose);
+      return () => close.removeEventListener("click", onClose);
+    },
+    undefined,
+  );
+}
+
+/**
+ * Asks where box e is: one button per place, then "Unknown location"
+ * (null); its current place is marked and has the first focus. Resolves
+ * the place tapped, or undefined for Cancel and Escape.
+ */
+function askPlace(e: Entry, places: string[]): Promise<string | null | undefined> {
+  const d = byId<HTMLDialogElement>("sheet");
+  const close = byId("sheet-close");
+  byId("sheet-title").textContent = e.number === null ? e.excerpt || "No number" : `Box ${e.number}`;
+  close.textContent = "Cancel";
+  const about = [e.category, e.number === null ? null : e.excerpt].filter((x) => x !== null && x !== "").join(" · ");
+  return answered<string | null | undefined>(
+    d,
+    (done) => {
+      byId("sheet-list").replaceChildren(
+        ...(about === "" ? [] : [h("p", { class: "place-about" }, about)]),
+        ...placeChoices(places).map((p) =>
+          // The first focus goes to the current place, not to the first one.
+          h("button", { type: "button", class: "place-choice", "aria-pressed": String(p === e.location), autofocus: p === e.location, onclick: () => done(p) }, p ?? "Unknown location"),
+        ),
+      );
+      const onClose = () => done(undefined);
       close.addEventListener("click", onClose);
       return () => close.removeEventListener("click", onClose);
     },

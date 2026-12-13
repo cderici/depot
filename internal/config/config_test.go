@@ -41,6 +41,7 @@ func TestDefaults(t *testing.T) {
 func TestExplicitValues(t *testing.T) {
 	m := base()
 	m["DEPOT_TITLE"] = "  Our Depot  "
+	m["DEPOT_LOCATIONS"] = " In the house ;Attic;; Garage;Patio;"
 	m["DEPOT_LISTEN"] = "127.0.0.1:9000"
 	m["DEPOT_TRUSTED_PROXIES"] = "192.0.2.1/32, 10.1.2.3/8,fd00::1/64"
 	m["DEPOT_MAX_PHOTO_BYTES"] = "67108864"
@@ -53,6 +54,7 @@ func TestExplicitValues(t *testing.T) {
 		RPID:            "depot.example.org",
 		DatabaseURLFile: "/run/secrets/depot_db",
 		Title:           "Our Depot",
+		Locations:       []string{"In the house", "Attic", "Garage", "Patio"},
 		Listen:          "127.0.0.1:9000",
 		TrustedProxies: []netip.Prefix{
 			netip.MustParsePrefix("192.0.2.1/32"),
@@ -138,6 +140,7 @@ func TestInvalidValues(t *testing.T) {
 		{"DEPOT_TITLE", "   ", "DEPOT_TITLE: must not be empty"},
 		{"DEPOT_TITLE", "Our\nDepot", "DEPOT_TITLE: must not contain control characters"},
 		{"DEPOT_TITLE", "\xff", "DEPOT_TITLE: must be valid UTF-8"},
+		{"DEPOT_LOCATIONS", "Attic;\xff", "DEPOT_LOCATIONS: must be valid UTF-8"},
 		{"DEPOT_TITLE", strings.Repeat("ö", 61), "DEPOT_TITLE: must be at most 60 characters"},
 		{"DEPOT_LISTEN", "8080", "DEPOT_LISTEN: address 8080: missing port in address"},
 		{"DEPOT_LISTEN", ":99999", `DEPOT_LISTEN: invalid port "99999"`},

@@ -42,6 +42,7 @@ type itemJSON struct {
 // entryJSON is one item of a list.
 type entryJSON struct {
 	ID         int64     `json:"id"`
+	Version    int       `json:"version"`
 	Number     *int      `json:"number"`
 	Excerpt    string    `json:"excerpt"`
 	Category   *string   `json:"category"`
@@ -87,7 +88,7 @@ func toItemJSON(it items.Item) itemJSON {
 
 func toEntryJSON(e items.Entry) entryJSON {
 	return entryJSON{
-		ID: e.ID, Number: e.Number, Excerpt: e.Excerpt,
+		ID: e.ID, Version: e.Version, Number: e.Number, Excerpt: e.Excerpt,
 		Category: orNull(e.Category), Owners: list(e.Owners), Tags: list(e.Tags), Location: orNull(e.Location),
 		CoverPhoto: e.CoverPhoto, PhotoCount: e.PhotoCount,
 		UpdatedAt: e.UpdatedAt.UTC(), UpdatedBy: orNull(e.UpdatedBy),

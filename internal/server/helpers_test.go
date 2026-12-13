@@ -114,6 +114,7 @@ func newAppWith(t *testing.T, authMod func(*auth.Config), mod ...func(*Deps)) *a
 	d := Deps{
 		Origin:         testOrigin,
 		Title:          "Test Depot",
+		Locations:      []string{"In the house", "Attic"},
 		TrustedProxies: []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")},
 		MaxPhotoBytes:  1 << 20,
 		Assets:         testAssets(),

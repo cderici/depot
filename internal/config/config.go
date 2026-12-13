@@ -29,7 +29,11 @@ type Config struct {
 	// postgres:// URL.
 	DatabaseURLFile string
 	// Title is the name shown in the app and its manifest.
-	Title          string
+	Title string
+	// Locations are the places the location field offers first, in this
+	// order: DEPOT_LOCATIONS split at ";", each part trimmed, empty parts
+	// left out. depot serve cleans them like stored values.
+	Locations      []string
 	Listen         string
 	TrustedProxies []netip.Prefix
 	MaxPhotoBytes  int64
@@ -74,6 +78,10 @@ func Load(getenv func(string) string) (Config, error) {
 	var err error
 	if c.Title, err = parseTitle(get("DEPOT_TITLE", "Depot")); err != nil {
 		fail("DEPOT_TITLE", err)
+	}
+
+	if c.Locations, err = parseList(getenv("DEPOT_LOCATIONS")); err != nil {
+		fail("DEPOT_LOCATIONS", err)
 	}
 
 	c.Listen = get("DEPOT_LISTEN", ":8080")
@@ -148,6 +156,21 @@ func unambiguous(s string) bool {
 	_, rest, _ := strings.Cut(s, "://")
 	at := strings.IndexByte(rest, '@')
 	return at < 0 || (strings.Count(rest, "@") == 1 && !strings.ContainsAny(rest[:at], "/?#"))
+}
+
+// parseList splits s at ";", trims each part and leaves out the empty
+// ones.
+func parseList(s string) ([]string, error) {
+	if !utf8.ValidString(s) {
+		return nil, errors.New("must be valid UTF-8")
+	}
+	var out []string
+	for _, p := range strings.Split(s, ";") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out, nil
 }
 
 func parseTitle(s string) (string, error) {

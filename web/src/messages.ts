@@ -56,6 +56,22 @@ export function formMessage(err: unknown, number: number | null): Message {
   return { text: common(err) };
 }
 
+/** A box's name in a sentence: "Box 42", or "An item" without a number. */
+function boxName(number: number | null): string {
+  return number === null ? "An item" : `Box ${number}`;
+}
+
+/** The message for a box that "Place boxes" couldn't place. */
+export function placeMessage(err: unknown, number: number | null): string {
+  if (err instanceof ApiError && err.code === "not_found") return `${boxName(number)} was deleted meanwhile.`;
+  return `${boxName(number)} wasn't placed. ${common(err)}`;
+}
+
+/** Shown when another device moved a box before this placement. */
+export function movedElsewhere(number: number | null, location: string | null): string {
+  return `${boxName(number)} was moved to ${location ?? "Unknown location"} on another device.`;
+}
+
 /** Shown when the browser refuses a passkey step for a reason of its own. */
 export const passkeyFailed = "This browser couldn't use a passkey here. Try again, or try another browser.";
 

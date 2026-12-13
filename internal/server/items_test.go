@@ -34,8 +34,8 @@ func TestItemsOverHTTP(t *testing.T) {
 
 	res = c.get("/api/items")
 	wantList := fmt.Sprintf(`{"items":[`+
-		`{"id":%d,"number":42,"excerpt":"Winter coats and scarves","category":"Clothes","owners":["Ada","Bora"],"tags":["winter"],"location":"Attic","cover_photo":null,"photo_count":0,"updated_at":"2026-12-01T12:00:00Z","updated_by":"Ada"},`+
-		`{"id":%d,"number":null,"excerpt":"a lamp","category":null,"owners":[],"tags":[],"location":null,"cover_photo":null,"photo_count":0,"updated_at":"2026-12-01T12:00:00Z","updated_by":"Ada"}`+
+		`{"id":%d,"version":1,"number":42,"excerpt":"Winter coats and scarves","category":"Clothes","owners":["Ada","Bora"],"tags":["winter"],"location":"Attic","cover_photo":null,"photo_count":0,"updated_at":"2026-12-01T12:00:00Z","updated_by":"Ada"},`+
+		`{"id":%d,"version":1,"number":null,"excerpt":"a lamp","category":null,"owners":[],"tags":[],"location":null,"cover_photo":null,"photo_count":0,"updated_at":"2026-12-01T12:00:00Z","updated_by":"Ada"}`+
 		`],"next":null,"more":false}`+"\n", it.ID, bare.ID)
 	if res.code != 200 || res.body != wantList {
 		t.Fatalf("list: %d\n%s\nwant\n%s", res.code, res.body, wantList)
@@ -73,7 +73,7 @@ func TestItemsOverHTTP(t *testing.T) {
 	if res := c.get("/api/next-number"); res.body != `{"number":43}`+"\n" {
 		t.Fatalf("next number: %s", res.body)
 	}
-	if res := c.get("/api/me"); res.body != `{"name":"Ada","title":"Test Depot"}`+"\n" {
+	if res := c.get("/api/me"); res.body != `{"name":"Ada","title":"Test Depot","locations":["In the house","Attic"]}`+"\n" {
 		t.Fatalf("me: %s", res.body)
 	}
 

@@ -25,7 +25,8 @@ type Item struct {
 
 // Summary is what a list of items needs from the store.
 type Summary struct {
-	ID int64
+	ID      int64
+	Version int
 	Fields
 	UpdatedAt  time.Time
 	UpdatedBy  string
@@ -36,6 +37,7 @@ type Summary struct {
 // Entry is one item in a list, with an excerpt instead of the contents.
 type Entry struct {
 	ID         int64
+	Version    int
 	Number     *int
 	Excerpt    string
 	Category   string
@@ -260,8 +262,7 @@ func (s *Service) List(ctx context.Context, r ListRequest) (Page, error) {
 	return p, nil
 }
 
-// cleanFilter applies fold.Value to each filter value, and leaves out
-// the empty values and the repeated ones.
+// cleanFilter cleans each list of f with CleanValues.
 func cleanFilter(f Filter) (Filter, error) {
 	for _, v := range []struct {
 		field string
@@ -270,19 +271,29 @@ func cleanFilter(f Filter) (Filter, error) {
 		if len(*v.list) > MaxFilterValues {
 			return Filter{}, invalid(v.field, "has more than %d values", MaxFilterValues)
 		}
-		var clean []string
-		for _, value := range *v.list {
-			c, err := fold.Value(value)
-			if err != nil {
-				return Filter{}, &InvalidError{Field: v.field, Reason: err.Error()}
-			}
-			if c != "" && !slices.Contains(clean, c) {
-				clean = append(clean, c)
-			}
+		clean, err := CleanValues(*v.list)
+		if err != nil {
+			return Filter{}, &InvalidError{Field: v.field, Reason: err.Error()}
 		}
 		*v.list = clean
 	}
 	return f, nil
+}
+
+// CleanValues applies fold.Value to each value, as to a stored list value,
+// and leaves out the empty values and the repeats.
+func CleanValues(values []string) ([]string, error) {
+	var clean []string
+	for _, v := range values {
+		c, err := fold.Value(v)
+		if err != nil {
+			return nil, err
+		}
+		if c != "" && !slices.Contains(clean, c) {
+			clean = append(clean, c)
+		}
+	}
+	return clean, nil
 }
 
 func entries(rows []Summary, words []string) []Entry {
@@ -290,6 +301,7 @@ func entries(rows []Summary, words []string) []Entry {
 	for i, r := range rows {
 		out[i] = Entry{
 			ID:         r.ID,
+			Version:    r.Version,
 			Number:     r.Number,
 			Excerpt:    Excerpt(r.Contents, words),
 			Category:   r.Category,

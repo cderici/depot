@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { compareCodePoints, enterValue, moveHighlight, normalizeValue, suggestions, valueKey } from "./keys";
+import { choices, compareCodePoints, enterValue, moveHighlight, normalizeValue, suggestions, valueKey } from "./keys";
 
 test("valueKey matches the server on the shared table", () => {
   // The same file pins the server's key (internal/fold).
@@ -85,4 +85,15 @@ test("compareCodePoints orders strings as their UTF-8 bytes do", () => {
       if (sign(compareCodePoints(a, b)) !== want) assert.fail(`${JSON.stringify(a)} vs ${JSON.stringify(b)}: want ${want}`);
     }
   }
+});
+
+test("choices puts the first values in their order, then the other values in use", () => {
+  const inUse = [
+    { value: "Attic", count: 3 },
+    { value: "Closet", count: 1 },
+    { value: "attic", count: 1 },
+  ];
+  assert.deepEqual(choices(["In the house", "Attic", "Garage"], inUse), ["In the house", "Attic", "Garage", "Closet", "attic"]);
+  assert.deepEqual(choices([], inUse), ["Attic", "Closet", "attic"]);
+  assert.deepEqual(choices(["Patio", "Patio"], []), ["Patio"]);
 });

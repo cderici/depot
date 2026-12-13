@@ -46,6 +46,7 @@ DEPOT_BIND=192.0.2.10
 DEPOT_TRUSTED_PROXIES=192.0.2.1/32
 # DEPOT_PORT=8080
 # DEPOT_TITLE=Depot
+# DEPOT_LOCATIONS=Attic;Garage;Basement
 # DEPOT_MAX_PHOTO_BYTES=8388608
 # COMPOSE_FILE=compose.yaml:compose.tls.yaml:compose.client-cert.yaml
 ```
@@ -54,6 +55,7 @@ DEPOT_TRUSTED_PROXIES=192.0.2.1/32
 - `DEPOT_BIND` is the address of the Docker host where the proxy reaches Depot, and `DEPOT_PORT` its port. Compose publishes the port on this address only, because Docker's published ports bypass the host firewall.
 - `DEPOT_TRUSTED_PROXIES` lists the addresses of your proxy, as CIDRs. Depot believes the forwarded headers only from these addresses.
 - `DEPOT_TITLE` is the name shown in the app and on the home screen.
+- `DEPOT_LOCATIONS` lists the places an item can be, separated by `;`. The location field and "Place boxes" offer them first, in this order, and then the other locations in use.
 - `DEPOT_MAX_PHOTO_BYTES` is the largest photo upload in bytes.
 - `COMPOSE_FILE` selects the certificate files from the previous section. Every `docker compose` command then uses them.
 

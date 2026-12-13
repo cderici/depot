@@ -158,7 +158,11 @@ func (s *srv) logout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *srv) me(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]string{"name": sessionFrom(r.Context()).UserName, "title": s.Title})
+	writeJSON(w, http.StatusOK, struct {
+		Name      string   `json:"name"`
+		Title     string   `json:"title"`
+		Locations []string `json:"locations"`
+	}{sessionFrom(r.Context()).UserName, s.Title, list(s.Locations)})
 }
 
 func (s *srv) createEnrollment(w http.ResponseWriter, r *http.Request) {

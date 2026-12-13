@@ -78,3 +78,14 @@ export function compareCodePoints(a: string, b: string): number {
   }
   return x.length - y.length;
 }
+
+/**
+ * The values a single-value field offers: first, in its order, then the
+ * other values in use, in the order of inUse. Two spellings are two values.
+ */
+export function choices(first: string[], inUse: ValueCount[]): string[] {
+  const out = [...new Set(first)];
+  const seen = new Set(out);
+  for (const v of inUse) if (!seen.has(v.value)) out.push(v.value);
+  return out;
+}

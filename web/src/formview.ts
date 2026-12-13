@@ -7,7 +7,7 @@ import { api, confirmBox, leaveTo, replaceAddress, session, setFlash, setGuard, 
 import { closeIcon, h } from "./dom";
 import { FormModel, type Photo } from "./form";
 import { failed } from "./item";
-import { enterValue, moveHighlight, normalizeValue, suggestions, type ValueCount, valueKey } from "./keys";
+import { choices, enterValue, moveHighlight, normalizeValue, suggestions, type ValueCount, valueKey } from "./keys";
 import { deletedMeanwhile, itemMissing, loadFailed, signInMessage, signInToSave, uploadFailed, waitForSave } from "./messages";
 import { prepare, unreadable } from "./photo";
 import { choiceText, numberText } from "./text";
@@ -241,8 +241,8 @@ class Form {
       this.choiceNote,
       h("div", { class: "field" }, label("f-number", "Box number"), numberRow, this.choiceBox("number"), this.msgs.number),
       h("div", { class: "field" }, label("f-contents", "Contents"), this.contents, this.theirs, this.msgs.contents),
-      this.textField("category", "Category", this.values.categories),
-      this.textField("location", "Location", this.values.locations),
+      this.textField("category", "Category", this.values.categories, choices([], this.values.categories), "No category"),
+      this.textField("location", "Location", this.values.locations, choices(session.locations, this.values.locations), "Unknown location"),
       this.listField("owners", "Owners", this.values.owners),
       this.listField("tags", "Tags", this.values.tags),
       h(
@@ -297,16 +297,33 @@ class Form {
     return box;
   }
 
-  private textField(f: TextField, name: string, list: ValueCount[]): HTMLElement {
+  /**
+   * A single-value field: an input with suggestions while typing, and a
+   * chip for each of options below it. A tap on a chip takes its value; a
+   * tap on the chosen chip empties the field, which then shows empty.
+   */
+  private textField(f: TextField, name: string, list: ValueCount[], options: string[], empty: string): HTMLElement {
     const m = this.model;
-    const input = h("input", { id: `f-${f}`, autocomplete: "off" });
+    const input = h("input", { id: `f-${f}`, autocomplete: "off", placeholder: empty });
+    const picks = h("div", { class: "picks" });
+    const renderPicks = () => {
+      const now = normalizeValue(m.values[f]);
+      picks.replaceChildren(
+        ...options.map((v) =>
+          h("button", { type: "button", class: "chip pick", "aria-pressed": String(v === now), onclick: () => set(v === now ? "" : v) }, v),
+        ),
+      );
+    };
     const set = (v: string) => {
       input.value = v;
       m.values[f] = v;
+      renderPicks();
     };
     input.addEventListener("input", () => {
       m.values[f] = input.value;
+      renderPicks();
     });
+    renderPicks();
     const row = h("div", {}, input);
     suggest(
       row,
@@ -318,9 +335,10 @@ class Form {
     );
     this.syncers.push(() => {
       input.value = m.values[f];
+      renderPicks();
     });
     this.rows[f] = row;
-    return h("div", { class: "field" }, h("label", { for: `f-${f}` }, name), row, this.choiceBox(f), this.msgs[f]);
+    return h("div", { class: "field" }, h("label", { for: `f-${f}` }, name), row, picks, this.choiceBox(f), this.msgs[f]);
   }
 
   private listField(f: ListField, name: string, list: ValueCount[]): HTMLElement {

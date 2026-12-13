@@ -33,7 +33,7 @@ func TestSignInOverHTTP(t *testing.T) {
 	}
 	c.authr.Options.UserHandle = []byte(ao.UserID)
 	c.authr.AddCredential(c.cred)
-	if res := c.get("/api/me"); res.body != `{"name":"Ada","title":"Test Depot"}`+"\n" {
+	if res := c.get("/api/me"); res.body != `{"name":"Ada","title":"Test Depot","locations":["In the house","Attic"]}`+"\n" {
 		t.Fatalf("me: %d %s", res.code, res.body)
 	}
 
@@ -69,7 +69,7 @@ func TestAddDeviceLink(t *testing.T) {
 	if res := phone.register(token, "phone"); res.code != 204 {
 		t.Fatalf("register with the link: %d %s", res.code, res.body)
 	}
-	if res := phone.get("/api/me"); res.body != `{"name":"Ada","title":"Test Depot"}`+"\n" {
+	if res := phone.get("/api/me"); res.body != `{"name":"Ada","title":"Test Depot","locations":["In the house","Attic"]}`+"\n" {
 		t.Fatalf("the new device's user: %s", res.body)
 	}
 }

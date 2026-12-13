@@ -10,7 +10,7 @@ busybox=busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694b
 playwright=mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5
 
 # The settings compose reads; no setting of the calling shell leaks in.
-unset DEPOT_TITLE DEPOT_TRUSTED_PROXIES DEPOT_MAX_PHOTO_BYTES
+unset DEPOT_TITLE DEPOT_LOCATIONS DEPOT_TRUSTED_PROXIES DEPOT_MAX_PHOTO_BYTES
 export DEPOT_IMAGE=depot:e2e
 export DEPOT_BIND=127.0.0.1
 export DEPOT_PORT="${DEPOT_E2E_PORT:-18081}"

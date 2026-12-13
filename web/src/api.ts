@@ -25,6 +25,7 @@ function passkeysSupported(): void {
 /** An item in a list. */
 export interface Entry {
   id: number;
+  version: number;
   number: number | null;
   excerpt: string;
   category: string | null;
@@ -86,7 +87,7 @@ export class Api {
     return (await (await this.call(method, path, body, signal)).json()) as T;
   }
 
-  me(): Promise<{ name: string; title: string }> {
+  me(): Promise<{ name: string; title: string; locations: string[] }> {
     return this.json("GET", "/api/me");
   }
 

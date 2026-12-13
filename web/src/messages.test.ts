@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ApiError } from "./apierror";
-import { busy, deletedMeanwhile, formMessage, listMessage, pageFailedMessage, passkeyFailed, signInMessage, somethingWrong, unreachable } from "./messages";
+import { busy, deletedMeanwhile, formMessage, listMessage, movedElsewhere, pageFailedMessage, passkeyFailed, placeMessage, signInMessage, somethingWrong, unreachable } from "./messages";
 
 const api = (status: number, code: string, field?: string, reason?: string, id?: number) =>
   new ApiError(status, code, field && reason ? `${field} ${reason}` : code, field, reason, id);
@@ -54,4 +54,12 @@ test("a passkey step the browser refuses blames the browser, not the connection"
     assert.equal(signInMessage(new DOMException("refused", name)), passkeyFailed, name);
   }
   assert.equal(signInMessage(new TypeError("Failed to fetch")), unreachable);
+});
+
+test("place failures name the box", () => {
+  assert.equal(placeMessage(api(404, "not_found"), 42), "Box 42 was deleted meanwhile.");
+  assert.equal(placeMessage(api(503, "busy"), 0), `Box 0 wasn't placed. ${busy}`);
+  assert.equal(placeMessage(new TypeError("fetch failed"), null), `An item wasn't placed. ${unreachable}`);
+  assert.equal(movedElsewhere(7, "Patio"), "Box 7 was moved to Patio on another device.");
+  assert.equal(movedElsewhere(null, null), "An item was moved to Unknown location on another device.");
 });

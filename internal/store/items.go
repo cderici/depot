@@ -220,7 +220,7 @@ func (s *Store) liveHolder(ctx context.Context, number int) (id int64, found boo
 // summarySelect reads the cover photo and the photo count with subqueries
 // in the select list. They are not sort keys, so Postgres runs them only
 // for the rows that remain after ORDER BY and LIMIT.
-const summarySelect = `SELECT i.id, i.number, i.contents, coalesce(i.category, ''), coalesce(i.location, ''),
+const summarySelect = `SELECT i.id, i.version, i.number, i.contents, coalesce(i.category, ''), coalesce(i.location, ''),
 	i.owners, i.tags, i.updated_at, coalesce(u.name, ''),
 	(SELECT min(p.id) FROM live_photos p WHERE p.item_id = i.id),
 	(SELECT count(*) FROM live_photos p WHERE p.item_id = i.id)
@@ -230,7 +230,7 @@ const summarySelect = `SELECT i.id, i.number, i.contents, coalesce(i.category, '
 func scanSummaries(rows pgx.Rows) ([]items.Summary, error) {
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (items.Summary, error) {
 		var s items.Summary
-		err := r.Scan(&s.ID, &s.Number, &s.Contents, &s.Category, &s.Location,
+		err := r.Scan(&s.ID, &s.Version, &s.Number, &s.Contents, &s.Category, &s.Location,
 			&s.Owners, &s.Tags, &s.UpdatedAt, &s.UpdatedBy, &s.CoverPhoto, &s.PhotoCount)
 		return s, err
 	})

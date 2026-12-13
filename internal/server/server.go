@@ -53,6 +53,9 @@ type Deps struct {
 	Origin string
 	// Title is the installation's name, which /api/me reports.
 	Title string
+	// Locations are the places the location field offers first, cleaned
+	// like stored values; /api/me reports them.
+	Locations []string
 	// TrustedProxies are the proxies whose X-Forwarded-* headers count.
 	TrustedProxies []netip.Prefix
 	// MaxPhotoBytes is the largest photo upload.

@@ -122,7 +122,7 @@ async function start(): Promise<void> {
     return;
   }
   try {
-    await api.me();
+    session.locations = (await api.me()).locations;
   } catch (err) {
     // A 401 has shown the sign-in page already.
     if (!(err instanceof ApiError && err.status === 401)) failed(main, loadFailed, () => void start());

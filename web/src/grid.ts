@@ -15,9 +15,10 @@ export interface Section {
  * location filter matches it. A section stands at the place of its first
  * entry, and entries keep the list's order: a browse list (by number)
  * starts with the section of the lowest number, a search with the
- * section of the best match.
+ * section of the best match. With unknownFirst, the section without a
+ * location comes first.
  */
-export function groupByLocation(entries: Entry[]): Section[] {
+export function groupByLocation(entries: Entry[], unknownFirst = false): Section[] {
   const byLocation = new Map<string | null, Section>();
   for (const e of entries) {
     const location = e.location === null || e.location === "" ? null : e.location;
@@ -28,7 +29,9 @@ export function groupByLocation(entries: Entry[]): Section[] {
     }
     s.entries.push(e);
   }
-  return [...byLocation.values()];
+  const sections = [...byLocation.values()];
+  if (!unknownFirst) return sections;
+  return [...sections.filter((s) => s.location === null), ...sections.filter((s) => s.location !== null)];
 }
 
 /** Whether the search text makes the list a search; the server browses for whitespace. */

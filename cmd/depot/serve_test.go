@@ -198,6 +198,19 @@ func TestServeWithoutConfiguration(t *testing.T) {
 	}
 }
 
+func TestServeRefusesBadLocations(t *testing.T) {
+	env := map[string]string{
+		"DEPOT_PUBLIC_URL":        "http://localhost:8080",
+		"DEPOT_DATABASE_URL_FILE": "/nonexistent",
+		"DEPOT_LOCATIONS":         "Attic;Gar\tage",
+	}
+	code, out, errOut := runCmd(env, "", "serve")
+	want := `depot: DEPOT_LOCATIONS: contains a tab, a line break or ";"`
+	if code != 1 || out != "" || !strings.HasPrefix(errOut, want) {
+		t.Errorf("code %d, stdout %q, stderr %q", code, out, errOut)
+	}
+}
+
 // TestServe runs "depot serve" on the test database and checks the pages
 // it answers, the start-up prune and a clean stop.
 func TestServe(t *testing.T) {
