@@ -5,7 +5,7 @@ import type { AllValues, Entry, ListReply } from "./api";
 import { api, replaceAddress, session, title } from "./app";
 import { answered } from "./dialog";
 import { byId, checkIcon, closeIcon, h, searchIcon } from "./dom";
-import { Pages, groupByLocation, newestFirst, searching, tileText } from "./grid";
+import { Pages, byCategory, groupByLocation, newestFirst, searching, tileText } from "./grid";
 import { type Filter, chipText, filters, homeAddress, homeQuery, isFiltered, listPath, offered, readHome, toggleValue } from "./homestate";
 import { choices, type ValueCount } from "./keys";
 import { bestHundred, listMessage, movedElsewhere, noItems, nothingFound, pageFailedMessage, placeMessage } from "./messages";
@@ -206,22 +206,27 @@ export function homeView(main: HTMLElement, alive: () => boolean): void {
 const placingKey = "depot.placing";
 
 /**
- * The sections of the grid: a heading with the location, then its tiles.
- * A browse list puts the newest location on top, a search the best
- * match; the boxes without a location come last.
+ * The sections of the grid: a heading with the location, then a group of
+ * tiles per category, under a smaller heading. A browse list puts the
+ * newest location on top, a search the best match; the boxes without a
+ * location come last.
  */
 function grid(entries: Entry[], inSearch: boolean, busy: Set<number>): HTMLElement[] {
   const sections = groupByLocation(entries);
   return (inSearch ? sections : newestFirst(sections)).map((s) => {
+    const groups = byCategory(s.entries);
     const section = h(
       "section",
       { class: "section", "data-location": s.location ?? "" },
       h("h2", {}, s.location ?? "Unknown location"),
-      h("div", { class: "tiles" }, ...s.entries.map((e) => tile(e, inSearch, busy.has(e.id)))),
+      ...groups.map((g) =>
+        h("div", { class: "group" }, h("h3", {}, g.category ?? "No category"), h("div", { class: "tiles" }, ...g.entries.map((e) => tile(e, busy.has(e.id))))),
+      ),
     );
-    // The stylesheet sizes a section by its number of tiles (--n). CSSOM
-    // works under the CSP "style-src 'self'"; a style attribute wouldn't.
-    section.style.setProperty("--n", String(s.entries.length));
+    // The stylesheet sizes a section by its largest group (--n tiles).
+    // CSSOM works under the CSP "style-src 'self'"; a style attribute
+    // wouldn't.
+    section.style.setProperty("--n", String(Math.max(...groups.map((g) => g.entries.length))));
     return section;
   });
 }
@@ -242,25 +247,23 @@ function keepInView(sections: HTMLElement, location: string | null, redraw: () =
 
 /**
  * A box is drawn like the real storage boxes: a yellow lid with the
- * number written on it in blue marker, the category on the box below. An
- * item without a number is a plain tile.
+ * number written on it in blue marker, the start of its contents on the
+ * box below. An item without a number is a plain tile.
  */
-function tile(e: Entry, inSearch: boolean, busy: boolean): HTMLElement {
-  const t = tileText(e, inSearch);
+function tile(e: Entry, busy: boolean): HTMLElement {
+  const t = tileText(e);
   const link = { href: `/items/${e.id}`, "data-link": true, "data-id": String(e.id), ...(busy ? { "aria-busy": "true" } : {}) };
   if (t.number === null) {
     return h(
       "a",
       { class: "tile thing", ...link },
       h("p", { class: "thing-text" }, t.text ?? "No number"),
-      t.category !== null && h("span", { class: "thing-category" }, t.category),
     );
   }
   return h(
     "a",
     { class: "tile box", ...link },
     h("span", { class: "box-lid" }, h("span", { class: "box-number" }, t.number)),
-    t.category !== null && h("span", { class: "box-category" }, t.category),
     t.text !== null && h("p", { class: "box-text" }, t.text),
   );
 }

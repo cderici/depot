@@ -1,6 +1,7 @@
-// The home page's grid: the list split into one section per location, the
-// text of each tile, and the pages of a browse list collected into one
-// list. No DOM here; home.ts draws the result.
+// The home page's grid: the list split into one section per location and
+// one group per category inside it, the text of each tile, and the pages
+// of a browse list collected into one list. No DOM here; home.ts draws
+// the result.
 
 import type { Entry, ListReply } from "./api";
 
@@ -10,25 +11,45 @@ export interface Section {
   entries: Entry[];
 }
 
+/** One category's entries in a section; category null holds the entries without one. */
+export interface Group {
+  category: string | null;
+  entries: Entry[];
+}
+
 /**
- * Splits the list into sections by the exact stored location, as the
- * location filter matches it. A section stands at the place of its first
- * entry, so a search starts with the section of the best match; the
- * section without a location comes last. Entries keep the list's order.
+ * Splits entries by the exact stored value of field, as the filters match
+ * it; "" counts as no value. A part stands at the place of its first
+ * entry, and the part without a value comes last. Entries keep their
+ * order.
+ */
+function split(entries: Entry[], field: "location" | "category"): { value: string | null; entries: Entry[] }[] {
+  const parts = new Map<string | null, Entry[]>();
+  for (const e of entries) {
+    const v = e[field] === "" ? null : e[field];
+    const part = parts.get(v);
+    if (part === undefined) parts.set(v, [e]);
+    else part.push(e);
+  }
+  const all = [...parts].map(([value, entries]) => ({ value, entries }));
+  return [...all.filter((p) => p.value !== null), ...all.filter((p) => p.value === null)];
+}
+
+/**
+ * Splits the list into sections by location. A search starts with the
+ * section of the best match; the section without a location comes last.
  */
 export function groupByLocation(entries: Entry[]): Section[] {
-  const byLocation = new Map<string | null, Section>();
-  for (const e of entries) {
-    const location = e.location === null || e.location === "" ? null : e.location;
-    let s = byLocation.get(location);
-    if (s === undefined) {
-      s = { location, entries: [] };
-      byLocation.set(location, s);
-    }
-    s.entries.push(e);
-  }
-  const sections = [...byLocation.values()];
-  return [...sections.filter((s) => s.location !== null), ...sections.filter((s) => s.location === null)];
+  return split(entries, "location").map((p) => ({ location: p.value, entries: p.entries }));
+}
+
+/**
+ * Splits a section's entries into groups by category. A browse list (by
+ * number) starts with the group of the lowest number, a search with the
+ * group of the best match; the group without a category comes last.
+ */
+export function byCategory(entries: Entry[]): Group[] {
+  return split(entries, "category").map((p) => ({ category: p.value, entries: p.entries }));
 }
 
 /**
@@ -51,22 +72,18 @@ export function searching(q: string): boolean {
 /** What a tile shows; null means "leave it out". */
 export interface TileText {
   number: string | null;
-  category: string | null;
   text: string | null;
 }
 
 /**
- * A box shows its number and category, and in a search also the excerpt
- * (the contents around the match). An item without a number shows the
- * excerpt always, as its name: when browsing, that is the start of its
- * contents.
+ * A tile shows the item's number and its excerpt: the start of its
+ * contents when browsing, the contents around the match in a search. Its
+ * category is the heading of its group.
  */
-export function tileText(e: Entry, inSearch: boolean): TileText {
-  const excerpt = e.excerpt === "" ? null : e.excerpt;
+export function tileText(e: Entry): TileText {
   return {
     number: e.number === null ? null : String(e.number),
-    category: e.category === null || e.category === "" ? null : e.category,
-    text: e.number === null || inSearch ? excerpt : null,
+    text: e.excerpt === "" ? null : e.excerpt,
   };
 }
 

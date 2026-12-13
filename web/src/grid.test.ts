@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Entry, ListReply } from "./api";
-import { Pages, groupByLocation, newestFirst, searching, tileText } from "./grid";
+import { Pages, byCategory, groupByLocation, newestFirst, searching, tileText } from "./grid";
 
 function entry(id: number, location: string | null, more: Partial<Entry> = {}): Entry {
   return {
@@ -95,25 +95,32 @@ test("searching means search text that isn't only whitespace", () => {
   assert.equal(searching("0"), true);
 });
 
-test("a box tile shows its number and category; the text only in a search", () => {
+test("a tile shows the number and the excerpt", () => {
   const box = entry(42, "Attic", { category: "Books", excerpt: "Old notebooks" });
-  assert.deepEqual(tileText(box, false), { number: "42", category: "Books", text: null });
-  assert.deepEqual(tileText(box, true), { number: "42", category: "Books", text: "Old notebooks" });
+  assert.deepEqual(tileText(box), { number: "42", text: "Old notebooks" });
+  assert.deepEqual(tileText(entry(0, null, { number: 0 })), { number: "0", text: null });
+  assert.deepEqual(tileText(entry(7, "Hall", { number: null, excerpt: "Floor lamp" })), { number: null, text: "Floor lamp" });
 });
 
-test("box 0 has the number 0", () => {
-  assert.deepEqual(tileText(entry(0, null, { number: 0 }), false), { number: "0", category: null, text: null });
-});
-
-test("an item without a number shows the start of its contents", () => {
-  const thing = entry(7, "Hall", { number: null, category: "Lamps", excerpt: "Floor lamp" });
-  assert.deepEqual(tileText(thing, false), { number: null, category: "Lamps", text: "Floor lamp" });
-  assert.deepEqual(tileText(thing, true), { number: null, category: "Lamps", text: "Floor lamp" });
-});
-
-test("an empty category or excerpt shows nothing", () => {
-  assert.deepEqual(tileText(entry(3, null, { category: "", excerpt: "" }), true), { number: "3", category: null, text: null });
-  assert.deepEqual(tileText(entry(4, null, { number: null, excerpt: "" }), false), { number: null, category: null, text: null });
+test("byCategory groups a section by exact category, at the first entry, without a category last", () => {
+  const list = [
+    entry(1, "Attic", { category: "Clothing" }),
+    entry(2, "Attic", { category: null }),
+    entry(3, "Attic", { category: "Books" }),
+    entry(4, "Attic", { category: "Clothing" }),
+    entry(5, "Attic", { category: "" }),
+    entry(6, "Attic", { category: "clothing" }),
+  ];
+  assert.deepEqual(
+    byCategory(list).map((g) => [g.category, g.entries.map((e) => e.id)]),
+    [
+      ["Clothing", [1, 4]],
+      ["Books", [3]],
+      ["clothing", [6]],
+      [null, [2, 5]],
+    ],
+  );
+  assert.deepEqual(byCategory([]), []);
 });
 
 function reply(ids: number[], next: string | null = null): ListReply {
