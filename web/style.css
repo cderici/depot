@@ -125,6 +125,10 @@ header {
   font: 600 1.15rem/1 var(--f-head);
 }
 .brand img { width: 24px; height: 24px; }
+/* A long title takes two even lines on a phone; the buttons beside it
+   keep their text on one line. */
+.brand span { text-wrap: balance; }
+header .button { flex: none; white-space: nowrap; }
 .menu-wrap { position: relative; }
 .menu {
   position: absolute; right: 0; top: calc(100% + 6px); z-index: 20;
