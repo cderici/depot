@@ -33,9 +33,9 @@ Sources: **[N]** the original design note (2025), **[H]** the design sessions of
 | R1 | An item is a box or a free-standing thing. Code says "item". | N, H | One `items` table. A box has a number; a free-standing thing has none. |
 | R2 | A box number identifies a box. It is optional and unique when present. | N, H | `number integer NULL`, unique among items that are not deleted (a partial unique index). Integers, because the labels are numbers. |
 | R3 | A box's contents are free text, not separate records. | N, O | `contents text`. |
-| R4 | One category per item, picked from the existing ones or new. | N | `category text NULL`; the form suggests existing values. Optional, because items without one exist. |
+| R4 | One category per item, picked from the existing ones or new. | N | `category text NULL`; the form offers the categories in use as chips and suggests them while typing. Optional, because items without one exist. |
 | R5 | Many tags per item. | N | `tags text[]`. |
-| R6 | A location per item; there are several places. | N, O | `location text NULL`; the form suggests existing values. |
+| R6 | A location per item; there are several places. | N, O | `location text NULL`; `DEPOT_LOCATIONS` names the household's places, and the form offers them first, then the other locations in use. |
 | R7 | Owners per item: people or "home"; several per item. | O | `owners text[]`. |
 | R8 | Photos of items, e.g. of a box's inside; a photo helps recognize a free-standing thing. | N, O | `photos` and `photo_data` tables (see Photos). |
 | R9 | Look up an item by what's in it. | N | Fuzzy search over all fields (see Search). |
@@ -43,7 +43,7 @@ Sources: **[N]** the original design note (2025), **[H]** the design sessions of
 | R11 | Look up a tag. | N | Tag filter. |
 | R12 | Add an item. | N | Add form; a new box gets the next free number as a suggestion. |
 | R13 | Update an item by its internal id, changing only the fields sent. | N, H | `PATCH /api/items/{id}` with defined `null` and missing-field rules. |
-| R14 | Browse all items with their contents. | N | The home screen lists all items, filterable. |
+| R14 | Browse all items with their contents. | N | The home screen shows every item as a tile, in one section per location and one group per category, filterable (see Frontend). |
 | R15 | Fuzzy search that handles Turkish letters and typos and finds words inside long descriptions. | H, O | Folding in Go, then pg_trgm word similarity with threshold 0.4 (see Search). |
 | R16 | A clear ranking of results. | H | Exact box number, then score, then box number. This replaces the prototype's boost for matches at the start of the contents, which made up for comparing against the whole text; word similarity already gives a whole-word match the top score. |
 | R17 | Search as you type, with small result entries. | H | The page searches after a short pause and drops stale replies; list entries carry an excerpt, not the full contents (see Search). |
@@ -68,6 +68,9 @@ Sources: **[N]** the original design note (2025), **[H]** the design sessions of
 | R36 | Two people editing or deleting the same item never lose a change silently. | D | A version check on every update and delete, and a field-by-field merge in the form (see Concurrent edits). |
 | R37 | Deleting an item or a photo sets a deletion mark and keeps the data; the app asks for confirmation first. | O | `deleted_at` and `deleted_by` on items and photos; every read and update goes through views that leave marked rows out (see Deleting). |
 | R38 | The C++ prototype is removed; the repository keeps its history. | O | See Removing the C++ prototype. |
+| R39 | A search shows as many candidate boxes as possible. | O | Each filter takes several values; an item matches any chosen value of any filter, and the search text narrows that set (see Search). |
+| R40 | Taking stock of where each box is: walking past the boxes with a tablet, with as few taps as possible. A box never seen stays visible as such. | O | "Place boxes": a tap on a box, then on its place. Boxes without a location stay under "Unknown location" (see Frontend). |
+| R41 | Box tiles look like the real storage boxes. | O | A black box with a mustard lid and the number in blue marker, in both themes (see Frontend). |
 
 ## Architecture
 
@@ -167,7 +170,7 @@ So "ISTANBUL", "İstanbul" and "istanbul" become "istanbul", and "ŁÓDŹ" becom
 - Every word must match: `word <% search_text`, with `pg_trgm.word_similarity_threshold` set to 0.4 for the query's transaction. Postgres answers this from the GIN trigram index, also for several words.
 - **Order:** the number lookup's item first; then the sum of `word_similarity(word, search_text)` over the words, highest first; then number ascending, items without a number last; then id.
 - A search returns at most 100 items. When more match, the response says so, and the page shows "Showing the best 100 matches. Add a word to narrow it down."
-- Filters (owner, category, tag, location; exact stored values) combine with each other and with the search.
+- **Filters** (owner, category, tag, location; exact stored values) take up to 50 values each; empty values and repeats are dropped. An item passes when it has any chosen value of any filter, and the search text narrows that set. So "Category Books, Location Garage" shows the books and everything in the garage.
 - Browsing lists items by number, items without a number last, with cursor pagination, 50 per page.
 - **Excerpts:** a list entry carries at most 300 characters of the contents, cut at word boundaries. For a search, the excerpt starts three words before the first word of the contents with a folded part that starts with a folded query word. It starts later when that word wouldn't fit otherwise, and a word longer than the excerpt is cut. When no word matches, it starts at the beginning. The item page loads the full contents.
 - **As you type:** the page searches 180 ms after the last keystroke, cancels the previous request (`AbortController`), and ignores any reply that doesn't belong to the current input.
@@ -229,7 +232,7 @@ Postgres's default threshold, 0.6, would miss "chrismas", "decroations" and "chi
 ## HTTP API
 
 ```
-GET    /api/items?q=&owner=&category=&tag=&location=&after=&limit=   browse (cursor) or search (top 100)
+GET    /api/items?q=&owner=&category=&tag=&location=&after=&limit=   browse (cursor) or search (top 100); each filter may repeat
 GET    /api/items/{id}                     one item with its full contents, photos and version
 POST   /api/items                          create (JSON)
 PATCH  /api/items/{id}                     change the fields sent; needs "version"
@@ -239,7 +242,7 @@ DELETE /api/photos/{id}                    200 with the item's new version; 404 
 GET    /media/{id}.jpg   /media/{id}.thumb.jpg
 GET    /api/values                         owners, categories, tags and locations in use, with counts
 GET    /api/next-number                    {"number": N}; null when the largest number is 999999
-GET    /api/me                             the signed-in user's name and the installation's title
+GET    /api/me                             the signed-in user's name, the installation's title and its places (DEPOT_LOCATIONS)
 POST   /api/enrollments                    one-time link for another device of the signed-in user
 POST   /auth/webauthn/{register,login}/{begin,finish}
 POST   /auth/logout
@@ -249,7 +252,8 @@ GET    /app.js  /style.css  /favicon.svg  /fonts/{name}  /icons/{name}   the pag
 ```
 
 - **The page's files** and the manifest are public, so the sign-in page can load. The server reads them once at startup and sends each with an ETag; all but the fonts are `no-cache`, so a browser revalidates them and gets 304 when nothing changed. Fonts are cached for a year (`immutable`); a changed font gets a new file name. The server fills the title into `index.html` (`<title>` and `<meta name="application-name">`), so the tab, the installed app and the sign-in page show it before the script runs.
-- A list entry carries id, number, excerpt, category, owners, tags, location, cover photo id, photo count, updated_at and updated_by.
+- A list entry carries id, version, number, excerpt, category, owners, tags, location, cover photo id, photo count, updated_at and updated_by. The version lets the home page change an entry's location without loading the item.
+- **Query parameters:** a route that reads query parameters answers 400 `invalid` to one it doesn't read and to one given twice, so a misspelt filter can't return an unfiltered list. Only the four filters of `/api/items` may repeat.
 - **PATCH fields:** a field missing from the body stays unchanged. `null` clears `number`, `category` or `location`. `owners` and `tags` take the full new list. Tests cover missing, `null` and a value for each field.
 - **Errors** are JSON with a `code`: `version_conflict` (409, with the current item), `number_taken` (409, with the id of the item that has the number), `invalid` (400, with the field and the reason), `not_found` (404). The other failures have codes too: `unauthorized` (401), `forbidden` (403, a missing or wrong `Origin`), `too_large` (413, a request body over its limit; on the photo upload route a photo over its limit is `invalid` on `photo`), `misdirected` (421), `rate_limited` (429, with `Retry-After`), `passkey_exists` (409), `busy` (503: too many sign-ins in progress, or too many photo uploads at once) and `internal` (500). JSON answers carry `Cache-Control: no-store`.
 - **Work per request:** a search scores and sorts every matching row, and a filtered list sorts every row that passes the filters; `/api/values` counts over all items. That is linear in the number of items, which is fine for a household (thousands of items at most). Responses are bounded by the page size and the excerpt length.
@@ -265,12 +269,15 @@ Copied from the sibling app and extended to several users:
 
 ## Frontend
 
-- **Home:** the title, a search box, and filter chips for owner, category, location and tag (a tap shows the values with counts). Results are cards: cover thumbnail, box number (or "no number"), category, location, owners, and the excerpt. On phones, a round "+" button adds an item. The page keeps the search text and the filters in its own address (`/?q=lamp&owner=Ada`), so Back from an item shows the same list.
+- **Home:** the title with an "Add item" button, a search box, filter chips for owner, category, location and tag, and the "Place boxes" switch. A tap on a filter chip lists its values with counts; each tap ticks or unticks a value, and Done closes the list. A chip with values names the first and counts the others ("Owner: Ada +2"). On phones, a round search button focuses the search box. The page keeps the search text and the filters in its own address (`/?q=lamp&owner=Ada&owner=Bora`), so Back from an item shows the same list.
+- **The grid:** the page loads the whole list (later pages 100 at a time) and draws one section per location. When browsing, the location whose first box arrived most recently is on top, by the earliest `updated_at` of its boxes; a search puts the section of the best match on top. "Unknown location" (the boxes without a location) is always last. Inside a section, one group per category stands under a small heading, at the place of its first box (the lowest number when browsing, the best match in a search), with "No category" last. When a later page fails, the grid shows what arrived and offers Retry.
+- **Tiles:** a box tile looks like the real storage boxes: a black box with a mustard lid, the number on the lid in blue marker, and the first words of the contents below, as many as two lines hold. In a search, the text is the contents around the match. An item without a number is a plain tile with the start of its contents.
+- **Place boxes:** while the switch is on (kept in the browser), a tap on a tile asks where the box is, with one large button per place: `DEPOT_LOCATIONS` in order, the other locations in use, then "Unknown location". The box's current place is marked and has the focus. A tap on a place saves it with the version from the list, dims the tile while saving, and redraws the grid. The section the box left stays at the same spot on the screen, so the next box is where it was. A version conflict answers with the current item: if it is already at that place, nothing more happens; if another device moved it elsewhere, that move stays and the page says so; otherwise the page saves once more with the current version.
 - **Item page** (`/items/{id}`): the number, the photos (a tap opens a full-screen viewer with swipe), the contents, chips for owners, tags, category and location, "Changed by NAME, 3 days ago", and an Edit button.
-- **Add and edit form:** number (with the next free number suggested, and a switch for "no number: a free-standing thing"), contents (a text area that grows), category and location (text with suggestions from existing values), owners and tags (chip inputs with suggestions), photos (add, delete). Save and Cancel. Edit also offers Delete, which asks "Delete box 42 and its 3 photos?" Leaving a form with unsaved changes asks first. When the session ends while a form has unsaved changes, the form stays with its values and offers "Sign in with passkey" in place; Save and the photo buttons wait for that sign-in.
+- **Add and edit form:** number (with the next free number suggested, and a switch for "no number: a free-standing thing"), contents (a text area that grows), category and location (text with suggestions, and chips below it that set the value with one tap: every category in use; the configured places, then the other locations in use; a tap on the chosen chip clears it), owners and tags (chip inputs with suggestions), photos (add, delete). Save and Cancel. Edit also offers Delete, which asks "Delete box 42 and its 3 photos?" Leaving a form with unsaved changes asks first. When the session ends while a form has unsaved changes, the form stays with its values and offers "Sign in with passkey" in place; Save and the photo buttons wait for that sign-in.
 - **Sign-in page:** one "Sign in with passkey" button. **Enrollment page:** the device name and "Create passkey".
 - **Menu:** "Add another device" and "Sign out".
-- **Look:** Inter for headings, Geist for text, JetBrains Mono for labels and box numbers, all served by Depot under the SIL Open Font License, with the Latin and Latin Extended subsets (so ğ, ş, ı and İ use the same font). Corners of 14 px. Interactions take 140–220 ms. One slow light travels around the search box frame, the only nod to a game; it stops when the device asks for reduced motion. No HUD elements.
+- **Look:** Inter for headings, Geist for text, JetBrains Mono for labels and box numbers, all served by Depot under the SIL Open Font License, with the Latin and Latin Extended subsets (so ğ, ş, ı and İ use the same font). Corners of 14 px. Interactions take 140–220 ms. Two slow lights travel around the search box frame, half a round apart, with a thin orange line along its top edge; they are the only nod to a game. They stand still when the device asks for reduced motion and pause while the search box is off screen. No HUD elements.
 - **Palettes:** the device setting (`prefers-color-scheme`) picks one.
 
   | role | dark ("dusk") | light |
@@ -285,6 +292,16 @@ Copied from the sibling app and extended to several users:
   | text on accent buttons | #0d1422 | #ffffff |
 
   Every text colour reaches at least 4.5:1 on every background and surface of its palette, the text on accent buttons at least 4.5:1 on both accent colours, and input borders at least 3:1. Text sits only on these backgrounds, all opaque. A unit test checks these ratios from the stylesheet's tokens.
+- **Box tiles** have their own colours, the same in both themes, like the real boxes:
+
+  | role | colour |
+  |---|---|
+  | box / box edge | #1d2026 / #454b55 |
+  | text / muted text on the box | #f3f4f6 / #b4bac4 |
+  | lid / lid edge | #d9ae35 / #a8841c |
+  | number on the lid (marker) | #1e3a8a |
+
+  The text colours reach at least 4.5:1 on the box and the marker on the lid; the same unit test checks them.
 - **Ease of use:** touch targets of at least 44 px, input text of at least 16 px (so phones don't zoom), visible focus, labels on every field.
 - The interface is in English. No live updates: a page loads fresh data when it opens.
 - **Installing:** the manifest lets Chrome's menu add Depot to the home screen ("Add to home screen" or "Install app"). There is no service worker, because offline use is a non-goal; without one, Chrome may not show its automatic install banner.
@@ -316,6 +333,7 @@ Copied from the sibling app and extended to several users:
 DEPOT_PUBLIC_URL=https://depot.example.org        # required; https with a domain name (http://localhost for development)
 DEPOT_DATABASE_URL_FILE=/run/secrets/depot_db     # required; a file with a postgres:// URL
 DEPOT_TITLE=Depot                                 # the name shown in the app and the manifest
+DEPOT_LOCATIONS=Attic;Garage;Basement             # the places offered first, in this order, separated by ";"
 DEPOT_LISTEN=:8080
 DEPOT_TRUSTED_PROXIES=192.0.2.1/32
 DEPOT_MAX_PHOTO_BYTES=8388608
@@ -343,7 +361,7 @@ DEPOT_MAX_PHOTO_BYTES=8388608
 - **Restore test:** it reads the lookup and the restore statement from `deploy/README.md` and runs them. The lookup lists only the deleted item. The item comes back with its photos, a photo deleted before the item stays deleted, a second run answers "UPDATE 0", a live item's version doesn't change, and a number that a new box took meanwhile makes the statement fail.
 - **Deployment file tests:** the `DEPOT_` names in the deployment files, the settings compose passes, the image pins, the container's port and user, the stop grace period, the secrets, the commands in the guide, and the ignore files are checked against the code.
 - **HTTP tests:** with `httptest` and the real store: sign-in required for `/api` and `/media` but not for pages, Origin check, the error codes, PATCH field rules, a raw body and a query parameter (`?owner=%FF`) with invalid UTF-8, photo upload (including a refused EXIF orientation) and caching headers, the version in photo responses, and 404 for a deleted item and photo (get, PATCH, DELETE, photo upload, photo delete, media).
-- **Frontend unit tests:** the merge, the version rule after the form's own photo change, the search request handling (debounce, cancel, stale replies), value suggestions by key (the shared key table), the sign-in return path, photo scaling sizes, the answer to a 404 (the message, and the typed values kept).
+- **Frontend unit tests:** the merge, the version rule after the form's own photo change, the search request handling (debounce, cancel, stale replies), value suggestions by key (the shared key table), the sign-in return path, photo scaling sizes, the answer to a 404 (the message, and the typed values kept), the filter values in the address, the grid's sections, groups and order, the collected pages, the choices of a field, and placing a box (each answer to a version conflict).
 - **Import tests:** every kind of problem in a file (invalid row, duplicate number, one value spelled two ways) is reported with its line numbers, and nothing is written.
 - **Browser end-to-end test:** Playwright in a pinned container against the compose stack plus a throwaway Postgres, with a virtual passkey authenticator. Playwright shares the Depot container's network and opens http://localhost, because passkeys need a secure context. The test steps: enroll, add an item with a photo, find it with "cocuk", open its address while signed out and land on it after sign-in, edit it, merge a change from a second tab, delete it, and see that search no longer finds it. `make e2e` runs it; `make test` and CI don't, because it needs Docker with compose and the network. The runner adds a Postgres service with an override file, writes the URL file with the guide's owner and mode, and imports two made-up items with the guide's import command. Only two kinds of failed request are allowed, and each must occur: the 401 of `GET /api/me` while signed out, and the 409 in the merge step, when the first tab saves after the second tab saved its change.
 - **CI:** GitHub Actions runs `make test` on every push and pull request.
