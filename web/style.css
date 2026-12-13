@@ -386,8 +386,14 @@ dialog::backdrop { background: rgb(5 8 15 / .6); }
 dialog h2 { margin-bottom: 12px; }
 #device-link { margin-top: 12px; font-family: var(--f-mono); font-size: .9rem; }
 .sheet-list { display: grid; gap: 6px; max-height: 60vh; overflow: auto; }
-.sheet-list button { justify-content: space-between; }
+/* A filter's values: a tap chooses or unchooses one, marked by a check
+   and an accent border. */
+.sheet-list button { justify-content: flex-start; gap: 10px; text-align: left; }
+.sheet-list .value { flex: 1; }
 .sheet-list .count { font-family: var(--f-mono); color: var(--muted); }
+.sheet-list svg { width: 18px; height: 18px; flex: none; color: var(--accent); visibility: hidden; }
+.sheet-list button[aria-pressed="true"] { border-color: var(--accent); }
+.sheet-list button[aria-pressed="true"] svg { visibility: visible; }
 
 .viewer { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; border-radius: 0; background: var(--bg); }
 .viewer[open] { display: grid; grid-template-rows: 1fr auto; }

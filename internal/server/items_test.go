@@ -57,6 +57,15 @@ func TestItemsOverHTTP(t *testing.T) {
 	if len(page.Items) != 1 || page.Items[0].ID != it.ID {
 		t.Fatalf("filter with spaces: %+v", page)
 	}
+	// A filter given several times matches any of its values.
+	c.get("/api/items?owner=Nobody&owner=Bora&location=Attic&location=Garage").json(t, &page)
+	if len(page.Items) != 1 || page.Items[0].ID != it.ID {
+		t.Fatalf("filter with two values: %+v", page)
+	}
+	c.get("/api/items?owner=Nobody&owner=Cem").json(t, &page)
+	if len(page.Items) != 0 {
+		t.Fatalf("filter with two other values: %+v", page)
+	}
 
 	if res := c.get("/api/values"); res.body != `{"categories":[{"value":"Clothes","count":1}],"locations":[{"value":"Attic","count":1}],"owners":[{"value":"Ada","count":1},{"value":"Bora","count":1}],"tags":[{"value":"winter","count":1}]}`+"\n" {
 		t.Fatalf("values: %s", res.body)
@@ -289,7 +298,8 @@ func TestQueryRules(t *testing.T) {
 	}{
 		{"GET", "/api/items?owner=%FF", "owner", "is not valid UTF-8"},
 		{"GET", "/api/items?colour=red", "colour", "is not a parameter of this request"},
-		{"GET", "/api/items?owner=a&owner=b", "owner", "appears twice"},
+		{"GET", "/api/items?q=a&q=b", "q", "appears twice"},
+		{"GET", "/api/items?after=1&after=2", "after", "appears twice"},
 		{"GET", "/api/items?q=%zz", "query", "is malformed"},
 		{"GET", "/api/items?q=a;b", "query", "is malformed"},
 		{"GET", "/api/items?%FF=1", "query", "has a parameter name that is not valid UTF-8"},

@@ -51,6 +51,7 @@ export function icon(...paths: string[]): SVGSVGElement {
 
 export const searchIcon = () => icon("M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13Z", "m20 20-4.8-4.8");
 export const closeIcon = () => icon("M6 6l12 12M18 6 6 18");
+export const checkIcon = () => icon("m5 12.5 4.5 4.5L19 7.5");
 
 /** Replaces an element's children, leaving out null, undefined and false. */
 export function fill(el: Element, ...children: (Child | Child[])[]): void {

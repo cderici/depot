@@ -266,7 +266,7 @@ func (s *srv) listItems(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	req := items.ListRequest{
 		Query:  q.Get("q"),
-		Filter: items.Filter{Owner: q.Get("owner"), Category: q.Get("category"), Tag: q.Get("tag"), Location: q.Get("location")},
+		Filter: items.Filter{Owners: q["owner"], Categories: q["category"], Tags: q["tag"], Locations: q["location"]},
 	}
 	if q.Has("after") {
 		c, err := parseCursor(q.Get("after"))

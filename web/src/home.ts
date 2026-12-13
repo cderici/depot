@@ -4,9 +4,9 @@
 import type { AllValues, Entry, ListReply } from "./api";
 import { api, replaceAddress, title } from "./app";
 import { answered } from "./dialog";
-import { byId, closeIcon, h, searchIcon } from "./dom";
+import { byId, checkIcon, closeIcon, h, searchIcon } from "./dom";
 import { Pages, groupByLocation, searching, tileText } from "./grid";
-import { type Filter, filters, homeAddress, homeQuery, isFiltered, listPath, readHome } from "./homestate";
+import { type Filter, chipText, filters, homeAddress, homeQuery, isFiltered, listPath, offered, readHome, toggleValue } from "./homestate";
 import type { ValueCount } from "./keys";
 import { bestHundred, listMessage, noItems, nothingFound, pageFailedMessage } from "./messages";
 import { orbitLights, pauseOffScreen } from "./orbit";
@@ -103,8 +103,8 @@ export function homeView(main: HTMLElement, alive: () => boolean): void {
     },
     h("div", { class: "search" }, ...orbitLights(), searchIcon(), input),
   );
-  const setFilter = (f: Filter, v: string) => {
-    state[f] = v;
+  const setFilter = (f: Filter, values: string[]) => {
+    state[f] = values;
     renderChips();
     changed(true);
   };
@@ -117,19 +117,21 @@ export function homeView(main: HTMLElement, alive: () => boolean): void {
       return;
     }
     if (!alive()) return;
-    const v = await pickValue(label[f], all[plural[f]]);
-    if (v !== null && alive()) setFilter(f, v);
+    await pickValues(label[f], offered(all[plural[f]], state[f]), state[f], (v) => {
+      if (alive()) setFilter(f, toggleValue(state[f], v));
+      return state[f].includes(v);
+    });
   };
   const renderChips = () => {
     chips.replaceChildren(
       ...filters.map((f) =>
-        state[f] === ""
+        state[f].length === 0
           ? h("button", { type: "button", class: "chip", onclick: () => void pick(f) }, label[f])
           : h(
               "span",
               { class: "chip-group" },
-              h("button", { type: "button", class: "chip active", onclick: () => void pick(f) }, `${label[f]}: ${state[f]}`),
-              h("button", { type: "button", class: "chip clear", "aria-label": `Clear ${label[f].toLowerCase()}`, onclick: () => setFilter(f, "") }, closeIcon()),
+              h("button", { type: "button", class: "chip active", onclick: () => void pick(f) }, chipText(label[f], state[f])),
+              h("button", { type: "button", class: "chip clear", "aria-label": `Clear ${label[f].toLowerCase()}`, onclick: () => setFilter(f, []) }, closeIcon()),
             ),
       ),
     );
@@ -182,25 +184,40 @@ function tile(e: Entry, inSearch: boolean): HTMLElement {
   );
 }
 
-/** Shows the values of a filter with their counts and resolves the one picked, or null. */
-function pickValue(name: string, values: ValueCount[]): Promise<string | null> {
+/**
+ * Shows a filter's values; a tap on one chooses it or unchooses it at
+ * once, through toggle, which answers whether it is chosen now. Done or
+ * Escape closes the list.
+ */
+function pickValues(name: string, values: ValueCount[], chosen: string[], toggle: (v: string) => boolean): Promise<void> {
   const d = byId<HTMLDialogElement>("sheet");
   const close = byId("sheet-close");
   byId("sheet-title").textContent = name;
-  return answered<string | null>(
+  return answered<void>(
     d,
     (done) => {
       byId("sheet-list").replaceChildren(
         ...(values.length === 0
           ? [h("p", { class: "note" }, "No values yet.")]
-          : values.map((v) =>
-              h("button", { type: "button", onclick: () => done(v.value) }, h("span", {}, v.value), h("span", { class: "count" }, String(v.count))),
-            )),
+          : values.map((v) => {
+              const row: HTMLButtonElement = h(
+                "button",
+                {
+                  type: "button",
+                  "aria-pressed": String(chosen.includes(v.value)),
+                  onclick: () => row.setAttribute("aria-pressed", String(toggle(v.value))),
+                },
+                checkIcon(),
+                h("span", { class: "value" }, v.value),
+                h("span", { class: "count" }, String(v.count)),
+              );
+              return row;
+            })),
       );
-      const onClose = () => done(null);
+      const onClose = () => done();
       close.addEventListener("click", onClose);
       return () => close.removeEventListener("click", onClose);
     },
-    null,
+    undefined,
   );
 }

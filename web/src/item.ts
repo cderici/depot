@@ -30,7 +30,7 @@ export async function itemView(main: HTMLElement, id: number, alive: () => boole
   if (!alive()) return;
   document.title = `${itemTitle(it.number)} · ${title}`;
   const flash = takeFlash();
-  const chip = (f: Filter, v: string) => h("a", { class: "tag", href: homeAddress({ ...emptyHome(), [f]: v }), "data-link": true }, v);
+  const chip = (f: Filter, v: string) => h("a", { class: "tag", href: homeAddress({ ...emptyHome(), [f]: [v] }), "data-link": true }, v);
   const row = (name: string, f: Filter, vs: string[]) => vs.length > 0 && [h("dt", {}, name), h("dd", {}, ...vs.map((v) => chip(f, v)))];
   const photos = it.photos;
   fill(

@@ -3,6 +3,8 @@ package items
 import (
 	"context"
 	"errors"
+	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -32,15 +34,34 @@ func TestListCleansFilterValues(t *testing.T) {
 		st := &listStore{}
 		svc := NewService(st, nil)
 		_, err := svc.List(context.Background(), ListRequest{Query: q, Filter: Filter{
-			Owner: "  Ada  Lovelace ", Category: "Cafe\u0301", Tag: "x\u00a0 y", Location: "Garage",
+			Owners:     []string{"  Ada  Lovelace ", "", "Ada Lovelace", "Bora"},
+			Categories: []string{"Cafe\u0301"},
+			Tags:       []string{"x\u00a0 y", " "},
+			Locations:  []string{"", "   "},
 		}})
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := Filter{Owner: "Ada Lovelace", Category: "Caf\u00e9", Tag: "x y", Location: "Garage"}
-		if st.filter != want {
+		// Empty values and repeats are left out; a list of only empty
+		// values doesn't filter.
+		want := Filter{Owners: []string{"Ada Lovelace", "Bora"}, Categories: []string{"Caf\u00e9"}, Tags: []string{"x y"}}
+		if !reflect.DeepEqual(st.filter, want) {
 			t.Errorf("query %q: the store got %+v, want %+v", q, st.filter, want)
 		}
+	}
+}
+
+func TestListTakesMaxFilterValues(t *testing.T) {
+	st := &listStore{}
+	values := make([]string, MaxFilterValues)
+	for i := range values {
+		values[i] = fmt.Sprint("v", i)
+	}
+	if _, err := NewService(st, nil).List(context.Background(), ListRequest{Filter: Filter{Owners: values}}); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(st.filter.Owners, values) {
+		t.Errorf("the store got %v", st.filter.Owners)
 	}
 }
 
@@ -53,11 +74,13 @@ func TestListRefusesBadText(t *testing.T) {
 		{ListRequest{Query: "lamp\x00"}, "q"},
 		{ListRequest{Query: "lamp\x1b"}, "q"},
 		{ListRequest{Query: "lamp\xff"}, "q"},
-		{ListRequest{Filter: Filter{Owner: "a\tb"}}, "owner"},
-		{ListRequest{Filter: Filter{Category: "a;b"}}, "category"},
-		{ListRequest{Filter: Filter{Tag: "\xff"}}, "tag"},
-		{ListRequest{Filter: Filter{Location: long}}, "location"},
-		{ListRequest{Query: "lamp", Filter: Filter{Owner: "a\x00"}}, "owner"},
+		{ListRequest{Filter: Filter{Owners: []string{"a\tb"}}}, "owner"},
+		{ListRequest{Filter: Filter{Categories: []string{"a;b"}}}, "category"},
+		{ListRequest{Filter: Filter{Tags: []string{"\xff"}}}, "tag"},
+		{ListRequest{Filter: Filter{Locations: []string{long}}}, "location"},
+		{ListRequest{Query: "lamp", Filter: Filter{Owners: []string{"a\x00"}}}, "owner"},
+		{ListRequest{Filter: Filter{Tags: []string{"fine", "a\nb"}}}, "tag"},
+		{ListRequest{Filter: Filter{Locations: make([]string, MaxFilterValues+1)}}, "location"},
 	}
 	for _, c := range cases {
 		st := &listStore{}

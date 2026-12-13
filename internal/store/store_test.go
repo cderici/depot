@@ -639,7 +639,7 @@ func TestSearchLimitAndExcerpts(t *testing.T) {
 	if p.Entries[0].Excerpt != "…four five six santa hat" || *p.Entries[0].Number != 0 {
 		t.Fatalf("first entry %+v", p.Entries[0])
 	}
-	p, err = e.svc.List(ctx, items.ListRequest{Query: "santa", Filter: items.Filter{Location: "nowhere"}})
+	p, err = e.svc.List(ctx, items.ListRequest{Query: "santa", Filter: items.Filter{Locations: []string{"nowhere"}}})
 	if err != nil || len(p.Entries) != 0 || p.More {
 		t.Fatalf("filtered: %+v, %v", p, err)
 	}
@@ -678,13 +678,19 @@ func TestFilters(t *testing.T) {
 		want []int64
 	}{
 		{items.Filter{}, []int64{a.ID, b.ID, c.ID}},
-		{items.Filter{Owner: "home"}, []int64{a.ID, c.ID}},
-		{items.Filter{Owner: "Home"}, []int64{}}, // exact stored values
-		{items.Filter{Category: "Books"}, []int64{a.ID, b.ID}},
-		{items.Filter{Tag: "old"}, []int64{a.ID, b.ID}},
-		{items.Filter{Location: "Garage"}, []int64{b.ID, c.ID}},
-		{items.Filter{Category: "Books", Location: "Garage"}, []int64{b.ID}},
-		{items.Filter{Owner: "home", Tag: "heavy"}, []int64{}},
+		{items.Filter{Owners: []string{"home"}}, []int64{a.ID, c.ID}},
+		{items.Filter{Owners: []string{"Home"}}, []int64{}}, // exact stored values
+		{items.Filter{Categories: []string{"Books"}}, []int64{a.ID, b.ID}},
+		{items.Filter{Tags: []string{"old"}}, []int64{a.ID, b.ID}},
+		{items.Filter{Locations: []string{"Garage"}}, []int64{b.ID, c.ID}},
+		// An item matches any value of any list.
+		{items.Filter{Owners: []string{"Ada", "Bora"}}, []int64{a.ID, b.ID}},
+		{items.Filter{Owners: []string{"Bora", "nobody"}}, []int64{b.ID}},
+		{items.Filter{Categories: []string{"Books", "Tools"}}, []int64{a.ID, b.ID, c.ID}},
+		{items.Filter{Tags: []string{"heavy", "old"}}, []int64{a.ID, b.ID}},
+		{items.Filter{Categories: []string{"Tools"}, Locations: []string{"Attic"}}, []int64{a.ID, c.ID}},
+		{items.Filter{Owners: []string{"Bora"}, Tags: []string{"nothing"}}, []int64{b.ID}},
+		{items.Filter{Owners: []string{"nobody"}, Categories: []string{"none"}, Tags: []string{"no"}, Locations: []string{"nowhere"}}, []int64{}},
 	}
 	for _, c := range cases {
 		if got := listIDs(t, e, items.ListRequest{Filter: c.f}); !reflect.DeepEqual(got, c.want) {
@@ -698,17 +704,19 @@ func TestFilters(t *testing.T) {
 		want []int64
 	}{
 		{items.Filter{}, []int64{a.ID, b.ID}},
-		{items.Filter{Location: "Garage"}, []int64{b.ID}},
-		{items.Filter{Owner: "home"}, []int64{a.ID}},
-		{items.Filter{Tag: "heavy"}, []int64{b.ID}},
-		{items.Filter{Category: "Tools"}, []int64{}},
+		{items.Filter{Locations: []string{"Garage"}}, []int64{b.ID}},
+		{items.Filter{Owners: []string{"home"}}, []int64{a.ID}},
+		{items.Filter{Tags: []string{"heavy"}}, []int64{b.ID}},
+		{items.Filter{Categories: []string{"Tools"}}, []int64{}},
+		{items.Filter{Owners: []string{"Bora", "home"}}, []int64{a.ID, b.ID}},
+		{items.Filter{Categories: []string{"Tools"}, Locations: []string{"Attic"}}, []int64{a.ID}},
 	}
 	for _, c := range search {
 		if got := listIDs(t, e, items.ListRequest{Query: "old", Filter: c.f}); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("search old %+v = %v, want %v", c.f, got, c.want)
 		}
 	}
-	if got := listIDs(t, e, items.ListRequest{Query: "garage", Filter: items.Filter{Owner: "home"}}); !reflect.DeepEqual(got, []int64{c.ID}) {
+	if got := listIDs(t, e, items.ListRequest{Query: "garage", Filter: items.Filter{Owners: []string{"home"}}}); !reflect.DeepEqual(got, []int64{c.ID}) {
 		t.Errorf("search garage, owner home = %v", got)
 	}
 }

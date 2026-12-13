@@ -245,22 +245,27 @@ func (a *args) add(v any) string {
 	return "$" + strconv.Itoa(len(*a))
 }
 
-// filterSQL returns the conditions of f, each starting with " AND ".
+// filterSQL returns the condition of f, starting with " AND ": an item
+// matches when it has any value of any list. It is "" when the lists are
+// empty.
 func filterSQL(f items.Filter, a *args) string {
-	var b strings.Builder
-	if f.Owner != "" {
-		b.WriteString(" AND i.owners @> ARRAY[" + a.add(f.Owner) + "::text]")
+	var conds []string
+	if len(f.Owners) > 0 {
+		conds = append(conds, "i.owners && "+a.add(f.Owners)+"::text[]")
 	}
-	if f.Category != "" {
-		b.WriteString(" AND i.category = " + a.add(f.Category))
+	if len(f.Categories) > 0 {
+		conds = append(conds, "i.category = ANY("+a.add(f.Categories)+"::text[])")
 	}
-	if f.Tag != "" {
-		b.WriteString(" AND i.tags @> ARRAY[" + a.add(f.Tag) + "::text]")
+	if len(f.Tags) > 0 {
+		conds = append(conds, "i.tags && "+a.add(f.Tags)+"::text[]")
 	}
-	if f.Location != "" {
-		b.WriteString(" AND i.location = " + a.add(f.Location))
+	if len(f.Locations) > 0 {
+		conds = append(conds, "i.location = ANY("+a.add(f.Locations)+"::text[])")
 	}
-	return b.String()
+	if len(conds) == 0 {
+		return ""
+	}
+	return " AND (" + strings.Join(conds, " OR ") + ")"
 }
 
 // Search returns at most limit items that match q and f: the item with

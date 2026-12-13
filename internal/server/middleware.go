@@ -138,7 +138,7 @@ func (s *srv) checkQuery(rt route, next http.Handler) http.Handler {
 				writeInvalid(w, &items.InvalidError{Field: k, Reason: "is not a parameter of this request"})
 				return
 			}
-			if len(vals[k]) > 1 {
+			if len(vals[k]) > 1 && !slices.Contains(rt.repeated, k) {
 				writeInvalid(w, &items.InvalidError{Field: k, Reason: "appears twice"})
 				return
 			}

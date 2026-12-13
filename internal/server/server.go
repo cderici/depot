@@ -97,6 +97,7 @@ type route struct {
 	limited         bool // the sign-in rate limit applies
 	body            bodyKind
 	params          []string // the query parameters an API route reads
+	repeated        []string // the ones of params that may appear more than once
 	anyParams       bool     // the route reads no query parameters, so its query isn't checked
 	handle          func(s *srv, w http.ResponseWriter, r *http.Request)
 }
@@ -123,7 +124,7 @@ var routes = []route{
 	{method: "POST", pattern: "/auth/logout", access: session, handle: (*srv).logout},
 	{method: "GET", pattern: "/api/me", access: session, handle: (*srv).me},
 	{method: "POST", pattern: "/api/enrollments", access: session, handle: (*srv).createEnrollment},
-	{method: "GET", pattern: "/api/items", access: session, params: []string{"q", "owner", "category", "tag", "location", "after", "limit"}, handle: (*srv).listItems},
+	{method: "GET", pattern: "/api/items", access: session, params: []string{"q", "owner", "category", "tag", "location", "after", "limit"}, repeated: []string{"owner", "category", "tag", "location"}, handle: (*srv).listItems},
 	{method: "POST", pattern: "/api/items", access: session, body: jsonBody, handle: (*srv).createItem},
 	{method: "GET", pattern: "/api/items/{id}", access: session, handle: (*srv).getItem},
 	{method: "PATCH", pattern: "/api/items/{id}", access: session, body: jsonBody, handle: (*srv).updateItem},

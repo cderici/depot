@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/cderici/depot/internal/clock"
@@ -47,11 +48,15 @@ type Entry struct {
 	PhotoCount int
 }
 
-// Filter narrows a list to items with exact stored values. An empty
-// field doesn't filter.
+// Filter narrows a list to items with exact stored values: an item
+// matches when it has any value of any list. A filter with only empty
+// lists doesn't narrow the list.
 type Filter struct {
-	Owner, Category, Tag, Location string
+	Owners, Categories, Tags, Locations []string
 }
+
+// MaxFilterValues is the most values one list of a Filter may have.
+const MaxFilterValues = 50
 
 // Cursor is the position after the last entry of a browsing page.
 type Cursor struct {
@@ -255,17 +260,27 @@ func (s *Service) List(ctx context.Context, r ListRequest) (Page, error) {
 	return p, nil
 }
 
-// cleanFilter applies fold.Value to each filter value.
+// cleanFilter applies fold.Value to each filter value, and leaves out
+// the empty values and the repeated ones.
 func cleanFilter(f Filter) (Filter, error) {
 	for _, v := range []struct {
 		field string
-		value *string
-	}{{"owner", &f.Owner}, {"category", &f.Category}, {"tag", &f.Tag}, {"location", &f.Location}} {
-		clean, err := fold.Value(*v.value)
-		if err != nil {
-			return Filter{}, &InvalidError{Field: v.field, Reason: err.Error()}
+		list  *[]string
+	}{{"owner", &f.Owners}, {"category", &f.Categories}, {"tag", &f.Tags}, {"location", &f.Locations}} {
+		if len(*v.list) > MaxFilterValues {
+			return Filter{}, invalid(v.field, "has more than %d values", MaxFilterValues)
 		}
-		*v.value = clean
+		var clean []string
+		for _, value := range *v.list {
+			c, err := fold.Value(value)
+			if err != nil {
+				return Filter{}, &InvalidError{Field: v.field, Reason: err.Error()}
+			}
+			if c != "" && !slices.Contains(clean, c) {
+				clean = append(clean, c)
+			}
+		}
+		*v.list = clean
 	}
 	return f, nil
 }
